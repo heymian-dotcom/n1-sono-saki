@@ -6,3 +6,4 @@ pyopenjtalk-plus
 onnxruntime
 lameenc
 numpy
+pyahocorasick
