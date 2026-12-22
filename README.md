@@ -5,6 +5,7 @@
 - `index.html`、`css/`、`js/`：应用本身。`js/store.js` 是学习记录与同步，`js/fsrs.js` 是复习间隔算法。
 - `raw/`：内容的原始文件（词汇、语法、题目、文章、听力）。改内容只改这里。每条的 `id` 不要动，学习记录靠它对应。
 - `tools/SPEC.md`：内容格式。`tools/validate.py` 检查格式与读音，`tools/build.py` 生成 `data/`，`tools/audio.py` 生成 `audio/`（内置朗读）。
+- `tools/aozora.py`、`tools/kokkai.py` 建立语料库，`tools/cands.py`、`tools/batch.py` 给出带编号的真实例句候选，`tools/pick.py`、`tools/pickq.py` 把选中的编号换成原文，`tools/cite.py check` 逐字核对每句例文与出处，`tools/cite.py fill` 写出显示用的出处资料。
 - 新增内容后用 `tools/build.py --stamp` 把 id 写回 `raw/`。
 
 改内容前先装工具：`pip install -r tools/requirements.txt`（Python 3.10 以上）。第一次运行会下载声调数据到 `tools/.cache/`。
@@ -12,5 +13,16 @@
 本地试用：在这个目录运行 `python3 -m http.server`，打开 http://localhost:8000 。
 
 放在普通网站上（包括 GitHub Pages）时，云端同步和 Claude 批改用不了，这两项只在 claude.ai 里有；其余功能照常，学习记录存在浏览器里，可以在设置里导出备份。
+
+## 例文从哪里来
+
+日语例文都是日本人真实写过、说过的原文，一字未改，每句附出处链接：
+
+- 名家作品：[青空文庫](https://www.aozora.gr.jp/)（作者去世已满保护期），附初出报刊与底本。
+- 现代发言：[国会会議録検索システム](https://kokkai.ndl.go.jp/)，只用议员与政府官员的公开发言，引用时注明发言人、日期、会议。
+- 官方文件：文化審議会「敬語の指針」「公用文作成の考え方」、文化庁「国語に関する世論調査」。
+- 词典收录情况链接到 [コトバンク](https://kotobank.jp/)；词典释义有版权，不转载。
+
+中文翻译、解说、设问与错误选项由 AI 撰写并核对。只有三处日语不是引文，是为练习编写的：敬语改写的原句与参考说法、对话练习的场景与常用句、作文的题目与提示。
 
 读音核对用 JMdict（EDRDG，CC BY-SA 4.0）；声调来自 Uros O. 的 Kanjium（CC BY-SA 4.0）；内置朗读由 Open JTalk 与 MMDAgent 的 Mei 声库（CC BY 3.0）合成。

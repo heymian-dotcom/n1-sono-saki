@@ -2,7 +2,7 @@ import { store } from './store.js';
 import { hash } from './dom.js';
 import { load } from './live.js';
 // 朗读。三种声音：Claude 的声音、系统自带的日语语音、内置录音（离线合成，只覆盖自带的内容）
-let T = null, langs = null, owned = false, cur = null, dic = null, tried = false, pack = null;
+let T = null, langs = null, owned = false, cur = null, dic = null, tried = false, pack = null, names = [];
 const subs = new Set();
 export const onVoice = f => { subs.add(f); return () => subs.delete(f); };
 const emit = e => subs.forEach(f => f(e));
@@ -13,7 +13,7 @@ const loadSys = () => { try { sys = synth.getVoices().filter(v => /^ja/i.test(v.
 
 export async function initVoice(use) {
   if (synth) { loadSys(); synth.addEventListener?.('voiceschanged', loadSys); }
-  load('audio.json').then(l => { pack = new Map(l.map(x => [x[0], x])); paint(); }).catch(() => {});
+  load('audio.json').then(l => { names = l.files; pack = new Map(l.clips.map(x => [x[0], x])); paint(); }).catch(() => {});
   T = await use('tts');
   if (T) {
     langs = await T.languages?.().catch(() => null) ?? null;
@@ -92,7 +92,7 @@ let player = null;
 function unlock() { player ||= new Audio(); player.onended = player.onerror = null; player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; player.play().catch(() => {}); }
 const files = new Map();
 function clipFile(n) {
-  if (!files.has(n)) { files.set(n, fetch(`audio/${String(n).padStart(3, '0')}.mp3`).then(r => { if (!r.ok) throw { code: 'unavailable' }; return r.arrayBuffer(); }).catch(() => { files.delete(n); throw { code: 'unavailable' }; })); if (files.size > 6) files.delete(files.keys().next().value); }
+  if (!files.has(n)) { files.set(n, fetch('audio/' + names[n]).then(r => { if (!r.ok) throw { code: 'unavailable' }; return r.arrayBuffer(); }).catch(() => { files.delete(n); throw { code: 'unavailable' }; })); if (files.size > 6) files.delete(files.keys().next().value); }
   return files.get(n);
 }
 export function hush(quiet) {

@@ -3,6 +3,7 @@ import { store, state, stage, STAGE, setCard, saveItem, saveItems, dropItem, isN
 import { pitch, pitchName, marked, plain, cloze, hasKanji, norm, ruby } from './jp.js';
 import { aiError, correct, explain, fillCard } from './ai.js';
 import { feedback } from './feedback.js';
+import { cite, inDict, srcText } from './source.js';
 import { live } from './live.js';
 import { cutIn } from './review.js';
 // 词条数据、词条详情、词库页
@@ -40,12 +41,12 @@ export const bodyView = (c, { skipEx } = {}) => {
   return html`
   <div class="def">${jaFirst ? html`<p lang="ja" class="lead">${c.ja}</p><details class="zh"><summary>中文释义</summary><p>${c.zh}</p></details>` : html`<p class="lead">${c.zh}</p>${c.ja ? html`<p lang="ja" class="ja">${c.ja}</p>` : ''}`}</div>
   ${c.cn ? html`<dl class="cn"><dt>中文里</dt><dd>${talk(c.cn)}</dd><dt>想说中文那个意思</dt><dd>${talk(c.eq)}</dd></dl>` : ''}
-  ${c.nu ? html`<p class="nu">${talk(c.nu)}</p>` : ''}
+  ${c.nu ? html`<p class="nu">${talk(c.nu)}</p>` : ''}${c.poll ? cite(c.poll) : ''}
   ${c.cmp?.length ? html`<dl class="cmp">${c.cmp.map(x => html`<dt lang="ja">${link(x.g)}</dt><dd>${talk(x.d)}</dd>`)}</dl>` : ''}
   ${c.col?.length ? html`<ul class="col" lang="ja">${c.col.map(x => html`<li>${x}</li>`)}</ul>` : ''}
-  <ul class="ex">${(c.ex || []).filter((_, i) => i !== skipEx).map(e => html`<li><p lang="ja">${marked(e.j)}${say(e.j)}</p>${e.z ? html`<p class="z">${e.z}</p>` : ''}</li>`)}</ul>
+  <ul class="ex">${(c.ex || []).filter((_, i) => i !== skipEx).map(e => html`<li><p lang="ja">${marked(e.j)}${say(e.j)}</p>${e.z ? html`<p class="z">${e.z}</p>` : ''}${cite(e.src, true)}</li>`)}</ul>
   ${c.syn?.length ? html`<p class="syn">相关　${c.syn.map((w, i) => html`${i ? '、' : ''}${link(w)}`)}</p>` : ''}
-  ${c.src ? html`<p class="syn">出处　<span lang="ja">${c.src}</span></p>` : ''}`;
+  ${c.src ? html`<p class="syn">遇到它的句子　<span lang="ja">${c.src}</span></p>` : ''}${inDict(c.dict)}`;
 };
 /** 中文说明里，「」中的日语换成明朝体 */
 export const talk = s => html`${String(s || '').split(/(「[^」]*」|『[^』]*』)/).map(x => /^[「『]/.test(x) && (/[ぁ-ヺ]/.test(x) || !/[，。；：]/.test(x)) ? html`<span lang="ja">${x}</span>` : x)}`;
@@ -215,4 +216,4 @@ export const words = {
   acts: { more: () => { F.n += 60; drawList(); } },
 };
 export const setFilter = o => Object.assign(F, { q: '', d: '', s: '', lv: '', n: 60 }, o);
-addEventListener('claude:export', e => { if ($('#wl')) e.detail.setRows('#wl', all().filter(match).map(c => ({ 词: c.w, 读音: c.r, 意思: c.zh, 语感: c.nu || '', 例句: (c.ex || []).map(x => plain(x.j)).join(' / '), 状态: STAGE[stage(c.id)] }))); });
+addEventListener('claude:export', e => { if ($('#wl')) e.detail.setRows('#wl', all().filter(match).map(c => ({ 词: c.w, 读音: c.r, 意思: c.zh, 语感: c.nu || '', 例句: (c.ex || []).map(x => plain(x.j) + (x.src ? `（${srcText(x.src)}）` : '')).join(' / '), 状态: STAGE[stage(c.id)] }))); });

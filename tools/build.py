@@ -18,13 +18,20 @@ def mk(p,s,o=None):
     ids.add(i)
     if o is not None and STAMP: o['id']=i
     return i
+SRC=json.load(open(f'{ROOT}/raw/sources.json',encoding='utf-8')) if os.path.exists(f'{ROOT}/raw/sources.json') else {}
+RUBY=json.load(open(f'{ROOT}/raw/ruby.json',encoding='utf-8')) if os.path.exists(f'{ROOT}/raw/ruby.json') else {}
+skey=lambda s:':'.join(str(s[k]) for k in ('k','work','para','to','id','doc','page') if k in s)
+def cited(o):
+    """src（出典の番号）を表示用データに置き換える"""
+    if isinstance(o,dict): return {k:(SRC[skey(v)] if k in ('src','poll') and isinstance(v,dict) and skey(v) in SRC else cited(v)) for k,v in o.items() if k!='page'}
+    return [cited(x) for x in o] if isinstance(o,list) else o
 RAW={}
 def rd(d):
     out=[]
     for f in sorted(glob.glob(f'{ROOT}/raw/{d}.*.json'),key=lambda f:int(re.findall(r'\.(\d+)\.json$',f)[0])): a=json.load(open(f,encoding='utf-8')); RAW[f]=a; out+=a
     return out
 def dump(name,rows):
-    rows=walk(rows)
+    rows=walk(cited(rows))
     with open(f'{ROOT}/data/{name}','w',encoding='utf-8') as f: f.write('[\n'+',\n'.join(json.dumps(r,ensure_ascii=False,separators=(',',':')) for r in rows)+'\n]\n')
     print(f'{name}: {len(rows)} 条 {os.path.getsize(f"{ROOT}/data/{name}")//1024} KB')
 VOC='wago kango katakana kanyou yoji keiyou onoma doukei nandoku'.split()
@@ -62,6 +69,7 @@ def cn_quote(o):
     return [cn_quote(x) for x in o] if isinstance(o,list) else o
 ZH=('zh','nu','cn','eq','d','why','sum','pt','trap','note','check','z','sit','scene','goal','me','ez')
 def walk(o):
+    if isinstance(o,str): return o.replace('／″＼','〴〵').replace('／＼','〳〵') # 底本の「くの字点」
     if isinstance(o,dict): return {k:(cn_quote(v) if k in ZH else walk(v)) for k,v in o.items()}
     return [walk(x) for x in o] if isinstance(o,list) else o
 def altwrite(w,r):
@@ -77,7 +85,7 @@ for d in VOC:
     for o in rd(d):
         if o['w'] in seen: print('跳过跨类重复',o['w'],seen[o['w']],d); continue
         seen[o['w']]=d
-        c={'id':mk('w',o['w'],o),'d':d,**{k:o[k] for k in ('w','r','pos','zh','ja','nu','col','ex','syn','lv','reg','cn','eq') if o.get(k) not in (None,[],'')}}
+        c={'id':mk('w',o['w'],o),'d':d,**{k:o[k] for k in ('w','r','pos','zh','ja','nu','col','ex','syn','lv','reg','cn','eq','dict','poll') if o.get(k) not in (None,[],'')}}
         a=accent(o['w'],o['r']);  r2=altread(o['w'],o['r']) if re.search(r'[一-龯]',o['w']) else []
         if a: c['ac']=a
         if r2: c['r2']=r2
@@ -88,9 +96,10 @@ def q(c,o,ref=None,**x):
     i=mk('q',o['s']+'/'.join(o['o']),o)
     r={'id':i,'c':c,'s':o['s'],'z':o.get('z',''),'o':o['o'],'a':o['a'],'why':o['why'],**x}
     if ref: r['ref']=ref
+    if o.get('src'): r['src']=o['src']
     quiz.append(r); return i
 for o in rd('bunpou'):
-    i=mk('g',o['w'],o); cards.append({'id':i,'d':'bunpou','pos':'文法',**{k:o[k] for k in ('w','r','form','zh','ja','nu','cmp','ex','lv','reg')}})
+    i=mk('g',o['w'],o); cards.append({'id':i,'d':'bunpou','pos':'文法',**{k:o[k] for k in ('w','r','form','zh','ja','nu','cmp','ex','lv','reg','dict') if o.get(k)}})
     for x in o['q']: q('语法',x,i,pt=o['w'])
 for o in rd('collo'): q(o['k'],o,pt=o['pt'])
 groups=[]
@@ -98,16 +107,19 @@ for o in rd('ruigi'):
     qs=[q('类义',x,pt=o['t']) for x in o['q']]
     groups.append({'id':mk('y',o['t'],o),'t':o['t'],'sum':o['sum'],'items':o['items'],'qs':qs})
 out=[]
-for o in rd('keigo'): q('敬语',o['q']); out.append({'type':'k','id':mk('k',o['sit']+o['raw'],o),**{k:o[k] for k in ('sit','raw','good','pt','phr')}})
-for o in rd('honyaku'): out.append({'type':'h','id':mk('h',o['zh'],o),**{k:o[k] for k in ('zh','ref','key','trap','lv','tag')}})
-for o in rd('sakubun'): out.append({'type':'s','id':mk('s',o['t']+o['type'],o),'t':o['t'],'t2':o['type'],'len':o['len'],'zh':o['zh'],'hint':o['hint'],'check':o['check'],**({'src':o['src']} if o.get('src') else {})})
+for o in rd('keigo'): q('敬语',o['q']); out.append({'type':'k','id':mk('k',o['sit']+o['raw'],o),**{k:o[k] for k in ('sit','raw','good','pt','rule','phr') if o.get(k)}})
+for o in rd('honyaku'): out.append({'type':'h','id':mk('h',o['zh'],o),**{k:o[k] for k in ('zh','orig','src','alt','key','trap','lv','tag') if o.get(k)}})
+for o in rd('sakubun'): out.append({'type':'s','id':mk('s',o['t']+o['type'],o),'t':o['t'],'t2':o['type'],'len':o['len'],'zh':o['zh'],'hint':o['hint'],'check':o['check'],**{k:o[k] for k in ('quote','p','src') if o.get(k)}})
 for o in rd('kaiwa'): out.append({'type':'t','id':mk('t',o['t'],o),**{k:o[k] for k in ('t','ai','me','goal','open','keys','twist','lv')}})
-def kana(s): return hira(''.join((w.feature.kana if w.feature.kana not in (None,'*') else w.surface) for w in tg(s)))
+KFIX=[('日本','にほん'),('私','わたし'),('興味深','きょうみぶか'),('先輩方','せんぱいがた'),('何、','なに、')]
+def kana(s):
+    for a,b in KFIX: s=s.replace(a,b)
+    return hira(''.join((w.feature.kana if w.feature.kana not in (None,'*') else w.surface) for w in tg(s)))
 FIX=json.load(open(f'{ROOT}/raw/yomi.json',encoding='utf-8')) if os.path.exists(f'{ROOT}/raw/yomi.json') else {}
 NANI=re.compile(r'^[かもをがに]')
 def toks(p,title,words=()):
     res=[]; wr={w['w']:hira(w['r']) for w in words}
-    fx=FIX.get(title,[])
+    fx=RUBY.get(p,[])+FIX.get(title,[]) # 原文のルビを優先して使う
     for w in tg(p):
         s=w.surface; k=w.feature.kana
         if re.search(r'[一-龯々]',s) and k and k!='*':
@@ -136,15 +148,16 @@ def toks(p,title,words=()):
         while i<len(res):
             acc='';j=i
             while j<len(res) and len(acc)<len(s): acc+=res[j] if isinstance(res[j],str) else res[j][0]; j+=1
-            if acc==s: res[i:j]=[[s,r]]
+            if acc==s: res[i:j]=[[s,r]+(res[i][2:] if j==i+1 and isinstance(res[i],list) else [])]
+            elif isinstance(res[i],list) and res[i][0].startswith(s) and not re.search(r'[一-龯々]',res[i][0][len(s):]) and not res[i][1].startswith(hira(r)): res[i][1]=r+hira(res[i][0][len(s):]) # 送り仮名つきの語：語幹だけのルビを生かす
             i+=1
     return res
 read=[]
 for o in rd('dokkai'):
-    read.append({'id':mk('r',o['t'],o),'t':o['t'],'genre':o['genre'],'lv':o['lv'],'n':len(''.join(o['p'])),'p':[toks(p,o['t'],o['words']) for p in o['p']],'q':[{**x,'c':'读解'} for x in o['q']],'words':o['words'],'gist':o['gist'],'note':o['note']})
+    read.append({'id':mk('r',o['t'],o),'t':o['t'],'genre':o['genre'],'lv':o['lv'],'n':len(''.join(o['p'])),'p':[toks(p,o['t'],o['words']) for p in o['p']],'q':[{**x,'c':'读解'} for x in o['q']],'words':o['words'],'gist':o['gist'],'note':o['note'],'intro':o.get('intro',''),'src':o.get('src')})
 lis=[]
-for o in rd('dictation'): lis.append({'type':'d','id':mk('l',o['j'],o),'j':o['j'],'k':kana(o['j']).replace('わたくし','わたし'),'y':[[w.surface,hira(w.feature.kana).replace('わたくし','わたし')] for w in tg(o['j']) if re.search(r'[一-龯々]',w.surface) and w.feature.kana not in (None,'*')],'z':o['z'],'pt':o['pt'],'lv':o['lv'],'reg':o['reg']})
-for o in rd('choukai'): lis.append({'type':'c','id':mk('c',o['t'],o),**{k:o[k] for k in ('t','scene','sp','lines','pt')},'q':[{k:v for k,v in x.items() if k!='id'} for x in o['q']]})
+for o in rd('dictation'): lis.append({'type':'d','id':mk('l',o['j'],o),'j':o['j'],'k':kana(o['j']).replace('わたくし','わたし'),'y':[[w.surface,hira(w.feature.kana).replace('わたくし','わたし')] for w in tg(o['j']) if re.search(r'[一-龯々]',w.surface) and w.feature.kana not in (None,'*')],'z':o['z'],'pt':o['pt'],'lv':o['lv'],'reg':o['reg'],'src':o.get('src')})
+for o in rd('choukai'): lis.append({'type':'c','id':mk('c',o['t'],o),**{k:o[k] for k in ('t','scene','sp','lines','pt','src') if k in o},'q':[{k:v for k,v in x.items() if k!='id'} for x in o['q']]})
 os.makedirs(f'{ROOT}/data',exist_ok=True)
 dump('cards.json',cards); dump('quiz.json',quiz); dump('ruigi.json',groups); dump('output.json',out); dump('read.json',read); dump('listen.json',lis)
 v=[c for c in cards if c['d']!='bunpou']; print('声调覆盖',sum('ac' in c for c in v),'/',len(v),' 异读',sum('r2' in c for c in v)); print(collections.Counter(c['d'] for c in cards))

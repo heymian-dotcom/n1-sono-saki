@@ -5,11 +5,12 @@ import { correct, chat, opening, debrief, aiError, noAI } from './ai.js';
 import { feedback, reasons } from './feedback.js';
 import { mic, say, hush } from './voice.js';
 import { live, load } from './live.js';
-// 写与说：中译日、敬语改写、作文、角色扮演
+import { cite, srcText } from './source.js';
+// 写与说：译回原文、敬语改写、作文、角色扮演
 
 let D = null;
 const need = async () => { D ||= await load('output.json'); };
-const TAB = { h: '中译日', k: '敬语改写', s: '作文' };
+const TAB = { h: '译回原文', k: '敬语改写', s: '作文' };
 const of = t => D.filter(x => x.type === t), byId = id => D.find(x => x.id === id);
 const notesOf = ref => Object.entries(store.notes).filter(([, n]) => n.ref === ref).sort((a, b) => b[1].at - a[1].at);
 const W = () => live.write ||= { tab: 'h', id: {}, open: {}, f: {} };
@@ -18,13 +19,13 @@ const micBtn = target => html`<button type="button" class="btn line mic-only" da
 
 const task = x => x.type === 'h' ? html`<p class="kind">${x.tag}</p><p class="zhq">${x.zh}</p>`
   : x.type === 'k' ? html`<p class="kind">情境</p><p class="zhq sm">${x.sit}</p><p class="rawq" lang="ja">${x.raw}</p><p class="note">把上面这句改得体。</p>`
-  : html`<p class="kind"><span lang="ja">${x.t2}</span>・约 ${x.len} 字</p><h2 lang="ja" class="min">${x.t}</h2><p>${x.zh}</p>${x.src ? html`<blockquote lang="ja">${x.src}</blockquote>` : ''}<p class="hintl">可以用上：${x.hint.map((h, i) => html`${i ? '、' : ''}<span lang="ja">${h}</span>`)}</p>`;
-const answer = x => x.type === 'h' ? html`<h4>参考译文</h4>${x.ref.map(r => html`<p class="better" lang="ja">${r}${sayBtn(r)}</p>`)}<h4>关键表达</h4><ul class="col" lang="ja">${x.key.map(k => html`<li>${k}</li>`)}</ul><h4>容易写错的地方</h4><p class="nu">${talk(x.trap)}</p>`
-  : x.type === 'k' ? html`<h4>得体的说法</h4>${x.good.map(r => html`<p class="better" lang="ja">${r}${sayBtn(r)}</p>`)}<p class="nu">${talk(x.pt)}</p><ul class="gloss">${x.phr.map(p => html`<li><b lang="ja">${p.w}</b><span>${p.zh}</span></li>`)}</ul>`
+  : html`<p class="kind"><span lang="ja">${x.t2}</span>・约 ${x.len} 字</p><h2 lang="ja" class="min">${x.t}</h2><p>${x.zh}</p>${x.quote ? html`<blockquote lang="ja">${x.quote.j}</blockquote><p class="z">${x.quote.z}</p>${cite(x.quote.src, true)}` : ''}${x.p ? html`<blockquote lang="ja">${x.p.join('\n')}</blockquote>${cite(x.src, true)}` : ''}<p class="hintl">可以用上：${x.hint.map((h, i) => html`${i ? '、' : ''}<span lang="ja">${h}</span>`)}</p>`;
+const answer = x => x.type === 'h' ? html`<h4>原文</h4><p class="better" lang="ja">${x.orig}${sayBtn(x.orig)}</p>${cite(x.src, true)}${x.alt ? html`<h4>今天更常见的说法</h4><p class="better" lang="ja">${x.alt}</p>` : ''}<h4>值得学的表达</h4><ul class="col" lang="ja">${x.key.map(k => html`<li>${k}</li>`)}</ul><h4>和你的译文比一比</h4><p class="nu">${talk(x.trap)}</p>`
+  : x.type === 'k' ? html`<h4>得体的说法</h4>${x.good.map(r => html`<p class="better" lang="ja">${r}</p>`)}<p class="nu">${talk(x.pt)}</p>${x.rule ? html`<h4>官方依据</h4><p lang="ja">${x.rule.j}</p><p class="z">${x.rule.z}</p>${cite(x.rule.src)}` : ''}<h4>真实用例</h4><ul class="ex">${x.phr.map(p => html`<li><p><b lang="ja">${p.w}</b>　${p.zh}</p>${p.ex ? html`<p lang="ja">${p.ex.j}${sayBtn(p.ex.j)}</p><p class="z">${p.ex.z}</p>${cite(p.ex.src)}` : ''}</li>`)}</ul>`
   : html`<h4>自查</h4><ul class="chk">${x.check.map(c => html`<li>${talk(c)}</li>`)}</ul>`;
-const brief = x => x.type === 'h' ? `把这句中文译成自然的日语：${x.zh}\n参考译文（仅供你对照，学习者的译法不同也可以是对的）：${x.ref.join(' / ')}`
+const brief = x => x.type === 'h' ? `把这句中文译成自然的日语：${x.zh}\n日语原句（${srcText(x.src)}，仅供你对照；学习者的译法不同，只要自然也算对）：${x.orig}`
   : x.type === 'k' ? `情境：${x.sit}\n把这句话改成得体的说法：${x.raw}\n参考：${x.good.join(' / ')}`
-  : `写作题（${x.t2}，约 ${x.len} 字）：${x.t}\n说明：${x.zh}${x.src ? `\n要概括的原文：${x.src}` : ''}`;
+  : `写作题（${x.t2}，约 ${x.len} 字）：${x.t}\n说明：${x.zh}${x.quote ? `\n引文：${x.quote.j}` : ''}${x.p ? `\n要概括的原文：${x.p.join('\n')}` : ''}`;
 
 export const write = {
   title: '写作', need,

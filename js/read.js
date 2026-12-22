@@ -7,6 +7,7 @@ import { qView, newOrder } from './quiz.js';
 import { gistCheck, explain, aiError, noAI } from './ai.js';
 import { feedback } from './feedback.js';
 import { live, load } from './live.js';
+import { cite, srcText } from './source.js';
 // 精读：计时读完 → 设问 → 要約 → 点评
 
 let list = null;
@@ -19,7 +20,7 @@ export const nextRead = async () => { await need(); return list.find(a => !note(
 export const read = {
   title: '精读', need,
   render: () => html`<div class="band"><header class="top2"><h1>精读</h1><a class="btn line" href="#practice">回到练习</a></header>
-    <ul class="reads">${list.map(a => { const n = note(a.id); return html`<li><a href="#read-${a.id}"><h2 lang="ja">${a.t}</h2><p><span lang="ja">${a.genre}</span>　${a.n} 字${n ? html`　<em>读过，${n.cpm ? `每分钟 ${n.cpm} 字，` : ''}答对 ${n.ok}/${n.n}</em>` : ''}</p></a></li>`; })}</ul></div>`,
+    <ul class="reads">${list.map(a => { const n = note(a.id); return html`<li><a href="#read-${a.id}"><h2 lang="ja">${a.t}</h2><p><span lang="ja">${a.src.w}</span>　<span lang="ja">${a.genre}</span>　${a.n} 字${n ? html`　<em>读过，${n.cpm ? `每分钟 ${n.cpm} 字，` : ''}答对 ${n.ok}/${n.n}</em>` : ''}</p></a></li>`; })}</ul></div>`,
   acts: {},
 };
 
@@ -31,7 +32,7 @@ export const article = {
     const a = cur(); if (!a) return html`<div class="band"><p>没有这篇文章。</p><a class="btn" href="#read">看全部</a></div>`;
     const R = live.read, { vert, furi } = store.prefs, W = new Map(a.words.map(w => [w.w, w]));
     return html`<article class="band art">
-      <header class="top2"><div><p class="kind"><a href="#read">精读</a>　<span lang="ja">${a.genre}</span>　${a.n} 字</p><h1 lang="ja" class="min">${a.t}</h1></div>
+      <header class="top2"><div><p class="kind"><a href="#read">精读</a>　<span lang="ja">${a.genre}</span>　${a.n} 字</p><h1 lang="ja" class="min">${a.t}</h1>${cite(a.src, true)}<p class="lead2">${talk(a.intro)}</p></div>
         <div class="row seg"><button data-act="vert" aria-pressed="${String(!!vert)}">竖排</button><button data-act="furi" aria-pressed="${String(!!furi)}">注音</button><button data-act="aloud" id="aloud" class="voice-only">朗读全文</button></div></header>
       ${R.from || R.step ? '' : html`<p class="row"><button class="btn main" data-act="begin">开始计时阅读</button><span class="note">不计时也可以直接往下读。点任意一个词看读音。</span></p>`}
       <div class="text ${vert ? 'vert' : ''} ${furi ? 'furi' : ''}" lang="ja" id="txt" tabindex="0">${a.p.map(p => html`<p>${p.map(t => typeof t === 'string' ? t : html`<span class="t ${W.has(t[2] || t[0]) ? 'k' : ''}" ${W.has(t[2] || t[0]) ? html`role="button" tabindex="0"` : ''} data-act="tok" data-arg="${t.join('|')}">${ruby(t[0], t[1])}</span>`)}</p>`)}</div>

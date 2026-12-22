@@ -109,6 +109,7 @@ summary{cursor:pointer;min-height:32px}details summary:not(.grp summary){color:v
 .col{display:flex;flex-wrap:wrap;gap:6px 22px}.col li{border-bottom:1.5px solid var(--grid)}
 .ex{display:grid;gap:12px}.key{font-weight:700;color:var(--shu-t)}.key.bad{text-decoration:underline wavy 1px;text-underline-offset:5px}
 .syn{font-size:15px}
+.src{display:flex;flex-wrap:wrap;gap:0 14px;font-size:13px;color:var(--sub);line-height:1.7}.src [lang=ja]{font-size:13.5px}.src a{color:var(--ai);text-underline-offset:3px}.wodx .src{color:inherit;opacity:.9}.wodx .src a{color:inherit}.src.indict{border-top:1px solid var(--line);padding-top:10px}.ex .src{margin-top:2px}
 .r{color:var(--sub);font-size:.95em}
 
 /* 弹层 */

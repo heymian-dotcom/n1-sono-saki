@@ -5,6 +5,7 @@ import { diff, same, norm, kanaize } from './jp.js';
 import { qView, newOrder } from './quiz.js';
 import { say, hush, canSpeak, voiceOff, speaking, onVoice, mic } from './voice.js';
 import { live, load } from './live.js';
+import { cite, citeAll } from './source.js';
 // 听：听写、跟读、对话听解
 
 let D = null;
@@ -23,7 +24,7 @@ const dView = () => {
     <div class="row play"><button class="btn main bigplay" data-act="play" id="play">播放</button>${speeds()}</div>${noVoice}
     ${done ? html`<div class="dres"><p class="verdict"><b aria-hidden="true">${l.pass ? '○' : l.score >= .75 ? '△' : '×'}</b><span><strong>${l.pass ? '听准了' : l.score >= .9 ? '差一点' : `${Math.round(l.score * 100)}% 一致`}</strong>${l.pass ? '一字不差。' : l.score < .5 ? '差得比较多，对照原文再听一遍。' : '标红的是漏掉或听错的地方。'}</span></p>
         <p class="pen" lang="ja">${l.score < .5 && l.wrote ? html`<span class="r">你写的是</span> ${l.wrote}` : l.res.map(p => p.t === '=' ? p.s : p.t === '-' ? html`<ins>${p.s}</ins>` : html`<del>${p.s}</del>`)}</p>
-        ${!l.pass && l.score >= .75 ? html`<p><button class="lnk" data-act="okD">只是写法不同，算对</button></p>` : ''}<p class="ask1" lang="ja">${x.j}${sayBtn(x.j)}</p><p class="z">${x.z}</p><p class="nu">${talk(x.pt)}</p>
+        ${!l.pass && l.score >= .75 ? html`<p><button class="lnk" data-act="okD">只是写法不同，算对</button></p>` : ''}<p class="ask1" lang="ja">${x.j}${sayBtn(x.j)}</p><p class="z">${x.z}</p>${cite(x.src, true)}<p class="nu">${talk(x.pt)}</p>
         <div class="row"><button class="btn main" data-act="nextD" id="nextQ">下一句</button><button class="btn line" data-act="redo">再听写一次</button><button class="btn line mic-only" data-act="shadow" id="shadow">跟读一遍</button></div><div id="shOut"></div></div>`
       : html`<form data-submit="checkD"><textarea id="dIn" lang="ja" rows="3" class="gen" data-draft="dict" placeholder="听到什么就写什么" autocomplete="off">${live.drafts.dict || ''}</textarea><div class="row"><button class="btn main">核对</button><button type="button" class="lnk" data-act="giveup">听不出来，看原文</button></div></form>`}</div>`;
 };
@@ -34,7 +35,7 @@ const cView = () => {
   return html`<div class="conv"><button class="lnk" data-act="closeC">← 全部对话</button><h2 lang="ja" class="min">${x.t}</h2><p>${x.scene}</p><p class="note">${sp.map(s => html`${s}：<span lang="ja">${x.sp[s]}</span>　`)}</p>
     <div class="row play"><button class="btn main bigplay" data-act="playC" id="play">播放对话</button>${speeds()}</div>${noVoice}
     ${x.q.map((q, i) => qView(q, l.ord[i], l.ans[i], 'cans' + i))}
-    ${all || l.script ? html`<h3>原文</h3><dl class="script" id="script">${x.lines.map((t, i) => html`<div data-l="${i}"><dt>${t.s}</dt><dd lang="ja">${t.j}${sayBtn(t.j)}</dd></div>`)}</dl>${all ? html`<p class="nu">${talk(x.pt)}</p>` : ''}` : html`<p><button class="lnk" data-act="script">听不清，先看原文</button></p>`}</div>`;
+    ${all || l.script ? html`<h3>原文</h3><dl class="script" id="script">${x.lines.map((t, i) => html`<div data-l="${i}"><dt>${t.s}</dt><dd lang="ja">${t.j}${sayBtn(t.j)}</dd></div>`)}</dl>${citeAll(x)}${all ? html`<p class="nu">${talk(x.pt)}</p>` : ''}` : html`<p><button class="lnk" data-act="script">听不清，先看原文</button></p>`}</div>`;
 };
 export const listen = {
   title: '听解', need,

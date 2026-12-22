@@ -6,6 +6,7 @@ import { quizData, qView, newOrder, scoreQ, CATS } from './quiz.js';
 import { say } from './voice.js';
 import { explain, aiError } from './ai.js';
 import { live } from './live.js';
+import { cite } from './source.js';
 // 复习：到期的词卡、错题和今天的新词混在一起
 
 const isQ = id => id?.[0] === 'q';
@@ -79,7 +80,7 @@ const suggest = (c, k) => { // 预选哪个按钮；靠提示写出来的不算�
 const back = (c, k) => {
   const e = c.ex?.[k.x], p = preview(c.id), sug = suggest(c, k), first = isNew(c.id);
   return html`${verdictLine(c, k)}
-    ${k.mode === 'cloze' ? html`<p class="ask1" lang="ja">${marked(e.j)}${sayBtn(e.j)}</p><p class="z">${e.z}</p>` : k.mode === 'flip' && e ? html`<p class="ctx" lang="ja">${marked(e.j)}${sayBtn(e.j)}</p><p class="z">${e.z}</p>` : ''}
+    ${k.mode === 'cloze' ? html`<p class="ask1" lang="ja">${marked(e.j)}${sayBtn(e.j)}</p><p class="z">${e.z}</p>${cite(e.src)}` : k.mode === 'flip' && e ? html`<p class="ctx" lang="ja">${marked(e.j)}${sayBtn(e.j)}</p><p class="z">${e.z}</p>${cite(e.src)}` : ''}
     <div class="card">${head(c)}${bodyView(c, { skipEx: k.mode === 'yomi' ? -1 : k.x })}</div>
     <div class="grades" role="group" aria-label="评分">${G.map(([g, t]) => html`<button data-act="rate" data-arg="${g}" class="g${g} ${g === sug ? 'sug' : ''}"><b>${t}</b><small>${g === 1 ? '稍后再考' : span(p[g - 1].iv)}</small></button>`)}</div>
     <p class="row under">${first ? html`<button class="lnk" data-act="known">早就会了，别再出现</button>` : ''}<button class="lnk" data-act="open" data-arg="${c.id}">造句、提问</button><button class="lnk" data-act="off">搁置这张</button></p>`;

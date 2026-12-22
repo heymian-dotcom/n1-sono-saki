@@ -42,6 +42,7 @@ def lst(p,o,f,lo,hi):
 def ex(p,e,i,w=None,r=None):
     q=f'{p}.ex{i}'
     ja(q,e.get('j'),'j'); zh(q,e.get('z'),'z')
+    if not e.get('src'): err(q,'缺出处 src')
     m=re.findall(r'\{([^{}]+)\}',e.get('j') or '')
     if len(m)!=1 or (e['j'].count('{')!=1): err(q,'{} 必须恰好一处'); return
     a=e.get('a') or ''
@@ -61,6 +62,7 @@ def ques(p,q,lo=4,blank=True):
     if blank:
         if (q.get('s') or '').count('＿＿')!=1 or '＿＿＿' in q['s']: err(p,'s 必须恰好一处「＿＿」')
         zh(p,q.get('z'),'z')
+        if not (q.get('src') or {}).get('k'): err(p,'题干缺出处 src')
     if any(re.search(r'[A-DＡ-Ｄ][项選选]|第[一二三四]个选项|选项[一二三四1-4A-D]',x or '') for x in y): err(p,'why 里用位置指代选项')
 def voc(d,p,o):
     w,r=o.get('w'),o.get('r')
@@ -71,9 +73,9 @@ def voc(d,p,o):
     if o.get('reg') not in REG: err(p,'reg 不对')
     zh(p,o.get('zh'),'zh'); ja(p,o.get('ja'),'ja'); zh(p,o.get('nu'),'nu')
     if len(o.get('nu') or '')<25: warn(p,'nu 太短')
-    for c in lst(p,o,'col',2,4): ja(p,c,'col')
+    for c in lst(p,o,'col',1,4): ja(p,c,'col')
     for c in lst(p,o,'syn',0,4): ja(p,c,'syn')
-    for i,e in enumerate(lst(p,o,'ex',2,2)): ex(p,e,i+1,w,r)
+    for i,e in enumerate(lst(p,o,'ex',1,2)): ex(p,e,i+1,w,r)
     if d=='doukei': zh(p,o.get('cn'),'cn'); zh(p,o.get('eq'),'eq')
     es=entries(w or '')
     if es:
@@ -98,31 +100,38 @@ def check(d):
                 ja(p,o.get('w'),'w'); ja(p,o.get('form'),'form') ; zh(p,o.get('zh'),'zh'); ja(p,o.get('ja'),'ja'); zh(p,o.get('nu'),'nu')
                 if not KANA.match(o.get('r') or ''): err(p,'r 必须是假名')
                 if o.get('lv') not in (1,2,3) or o.get('reg') not in REG: err(p,'lv/reg')
-                for c in lst(p,o,'cmp',1,3): ja(p,c.get('g'),'cmp.g'); zh(p,c.get('d'),'cmp.d')
+                for c in lst(p,o,'cmp',1,8): ja(p,c.get('g'),'cmp.g'); zh(p,c.get('d'),'cmp.d')
                 for k,e in enumerate(lst(p,o,'ex',3,3)): ex(p,e,k+1)
-                for k,q in enumerate(lst(p,o,'q',2,2)): ques(f'{p}.q{k+1}',q)
+                for k,q in enumerate(lst(p,o,'q',2,2)): ques(f'{p}.q{k+1}',q,3)
             elif d=='collo':
-                ques(p,o); ja(p,o.get('pt'),'pt')
+                ques(p,o,3); ja(p,o.get('pt'),'pt')
                 if o.get('k') not in ('搭配','助词','自他','接续','副词呼应'): err(p,'k')
             elif d=='ruigi':
                 ja(p,o.get('t'),'t'); zh(p,o.get('sum'),'sum')
                 for x in lst(p,o,'items',2,4): ja(p,x.get('w'),'w'); zh(p,x.get('d'),'d'); ja(p,x.get('ex'),'ex'); zh(p,x.get('ez'),'ez')
-                for k,q in enumerate(lst(p,o,'q',2,2)): ques(f'{p}.q{k+1}',q,3 if len(o['items'])<4 else 4) if len(o['items'])>2 else ques(f'{p}.q{k+1}',q,2)
+                for k,q in enumerate(lst(p,o,'q',2,2)): ques(f'{p}.q{k+1}',q,3) if len(o['items'])>2 else ques(f'{p}.q{k+1}',q,2)
             elif d=='keigo':
                 zh(p,o.get('sit'),'sit'); ja(p,o.get('raw'),'raw'); zh(p,o.get('pt'),'pt')
                 for g in lst(p,o,'good',2,3): ja(p,g,'good')
-                for g in lst(p,o,'phr',1,4): ja(p,g.get('w'),'phr.w'); zh(p,g.get('zh'),'phr.zh')
+                for g in lst(p,o,'phr',1,4):
+                    ja(p,g.get('w'),'phr.w'); zh(p,g.get('zh'),'phr.zh')
+                    if not g.get('ex'): err(p,'phr 缺真实用例 ex')
+                    else: ja(p,g['ex'].get('j'),'phr.ex.j'); zh(p,g['ex'].get('z'),'phr.ex.z')
+                if not o.get('rule'): warn(p,'没有 rule')
                 ques(p+'.q',o.get('q'))
             elif d=='honyaku':
                 zh(p,o.get('zh'),'zh'); zh(p,o.get('trap'),'trap')
-                for g in lst(p,o,'ref',2,3): ja(p,g,'ref')
+                ja(p,o.get('orig'),'orig')
+                if o.get('alt'): ja(p,o['alt'],'alt')
+                if not o.get('src'): err(p,'缺 src')
                 for g in lst(p,o,'key',1,4): ja(p,g,'key')
                 if o.get('lv') not in (1,2,3): err(p,'lv')
             elif d=='sakubun':
                 ja(p,o.get('t'),'t'); zh(p,o.get('zh'),'zh')
                 for g in lst(p,o,'hint',3,8): ja(p,g,'hint')
                 for g in lst(p,o,'check',2,5): zh(p,g,'check')
-                if o.get('type')=='要約': ja(p,o.get('src'),'src')
+                if o.get('type')=='要約' and not 350<=len(''.join(o.get('p') or []))<=800: err(p,'要約の原文の長さ')
+                if o.get('type')=='意見文' and not o.get('quote'): err(p,'缺 quote')
             elif d=='kaiwa':
                 ja(p,o.get('ai'),'ai'); ja(p,o.get('open'),'open'); ja(p,o.get('twist'),'twist')
                 for f_ in ('t','me','goal'): zh(p,o.get(f_),f_)
@@ -131,7 +140,8 @@ def check(d):
                 ja(p,o.get('t'),'t'); ja(p,o.get('gist'),'gist'); zh(p,o.get('note'),'note')
                 ps=lst(p,o,'p',3,9); body=''.join(ps)
                 for x in ps: ja(p,x,'p')
-                if not 560<=len(body)<=1100: err(p,f'正文 {len(body)} 字')
+                if not 450<=len(body)<=1300: err(p,f'正文 {len(body)} 字')
+                zh(p,o.get('intro'),'intro')
                 if not 70<=len(o.get('gist') or '')<=140: warn(p,f'gist {len(o.get("gist") or "")} 字')
                 for k,q in enumerate(lst(p,o,'q',3,4)): ques(f'{p}.q{k+1}',q,4,False)
                 for x in lst(p,o,'words',8,12):
@@ -142,10 +152,11 @@ def check(d):
                     if st[:1] not in body: warn(p,f'words「{x.get("w")}」不在正文里')
             elif d=='dictation':
                 ja(p,o.get('j'),'j'); zh(p,o.get('z'),'z'); zh(p,o.get('pt'),'pt')
-                if not 12<=len(o['j'])<=50: warn(p,f'长度 {len(o["j"])}')
+                if not 10<=len(o['j'])<=55: warn(p,f'长度 {len(o["j"])}')
+                if not o.get('src'): err(p,'缺 src')
             elif d=='choukai':
                 ja(p,o.get('t'),'t'); zh(p,o.get('scene'),'scene'); zh(p,o.get('pt'),'pt')
-                for x in lst(p,o,'lines',9,18):
+                for x in lst(p,o,'lines',6,20):
                     ja(p,x.get('j'),'line')
                     if x.get('s') not in o['sp']: err(p,'说话人不在 sp 里')
                 for k,q in enumerate(lst(p,o,'q',2,2)): ques(f'{p}.q{k+1}',q,4,False)

@@ -3,6 +3,7 @@ import { store, state, grade, setCard, tally } from './store.js';
 import { data, talk, sayBtn } from './words.js';
 import { explain, aiError } from './ai.js';
 import { live, load, go } from './live.js';
+import { cite } from './source.js';
 // 选择题：语法、搭配、类义、敬语。答错的题自动排进复习。
 
 export const CATS = { 语法: '语法', 类义: '类义语', 搭配: '搭配', 助词: '助词', 自他: '自他动词', 接续: '接续', 副词呼应: '副词呼应', 敬语: '敬语' };
@@ -15,7 +16,7 @@ export const qView = (q, order, pick, act = 'pick') => {
   const done = pick != null, [pre, post] = q.s.split('＿＿');
   return html`<div class="q ${done ? 'done' : ''}">
     <p class="stem" lang="ja">${post == null ? q.s : html`${pre}<span class="gap ${done ? (pick === q.a ? 'ok' : 'no') : ''}">${done ? q.o[q.a] : ''}</span>${post}`}${done && post != null ? sayBtn(q.s.replace('＿＿', q.o[q.a])) : ''}</p>
-    ${done && q.z ? html`<p class="z">${q.z}</p>` : ''}
+    ${done && q.z ? html`<p class="z">${q.z}</p>` : ''}${done ? cite(q.src) : ''}
     <ol class="opts">${order.map((i, n) => html`<li class="${done ? (i === q.a ? 'ok' : i === pick ? 'no' : '') : ''}"><button data-act="${act}" data-arg="${i}" ${done ? html`disabled` : ''}><kbd>${n + 1}</kbd><span lang="ja">${q.o[i]}</span>${done ? html`<i aria-hidden="true">${i === q.a ? '○' : i === pick ? '×' : ''}</i><span class="sr">${i === q.a ? '正确答案' : i === pick ? '你选的' : ''}</span>` : ''}</button>${done ? html`<p>${talk(q.why[i])}</p>` : ''}</li>`)}</ol>
   </div>`;
 };
@@ -95,7 +96,7 @@ export const compare = {
     <input id="gq" type="search" placeholder="找一个词，例如 わざわざ" autocomplete="off" aria-label="搜索类义语"><div id="gl"></div></div>`,
   mount() { const f = () => put($('#gl'), compare.list($('#gq').value.trim())); $('#gq').oninput = f; f(); },
   list: q => html`${groups.filter(g => !q || g.t.includes(q) || g.sum.includes(q) || g.items.some(x => x.r.includes(q))).map(g => html`<details class="grp"><summary><b lang="ja">${g.t}</b><span>${talk(g.sum)}</span></summary>
-    <div class="cmpg">${g.items.map(x => html`<section><h3 lang="ja">${x.w}</h3><p>${talk(x.d)}</p><p lang="ja" class="exl">${x.ex}${sayBtn(x.ex)}</p><p class="z">${x.ez}</p></section>`)}</div>
+    <div class="cmpg">${g.items.map(x => html`<section><h3 lang="ja">${x.w}</h3><p>${talk(x.d)}</p><p lang="ja" class="exl">${x.ex}${sayBtn(x.ex)}</p><p class="z">${x.ez}</p>${cite(x.src)}</section>`)}</div>
     <button class="btn" data-act="grpQuiz" data-arg="${g.qs.join(',')}">做这组的 ${g.qs.length} 道题</button></details>`)}`,
   acts: { grpQuiz: ids => startQuiz('ids:' + ids) },
 };

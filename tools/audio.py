@@ -10,6 +10,7 @@ def fnv(s):
     for i in range(0,len(b),2): h=((h^(b[i]|b[i+1]<<8))*0x01000193)&0xffffffff
     return h
 plain=lambda s:re.sub(r'[{}〜~]','',s)
+repeat=lambda s:re.sub(r'(.)(.)〴〵',lambda m:m[0][:2]+m[1].translate(str.maketrans('かきくけこさしすせそたちつてとはひふへほ','がぎぐげござじずぜぞだぢづでどばびぶべぼ'))+m[2],re.sub(r'(..)〳〵',r'\1\1',s)) # くの字点を読みに開く
 def ld(f): return json.load(open(f'{ROOT}/data/{f}',encoding='utf-8'))
 SAY=json.load(open(f'{ROOT}/raw/say.json',encoding='utf-8')) if os.path.exists(f'{ROOT}/raw/say.json') else {}
 def items():
@@ -22,7 +23,7 @@ def items():
     for i,x in enumerate(ld('ruigi.json')):
         for y in x['items']: out.append((f'y{i//20}',plain(y['ex']),0,None))
     for i,x in enumerate(ld('output.json')):
-        for t in (x.get('ref') or [])+(x.get('good') or []): out.append((f'o{i//40}',plain(t),0,None))
+        for t in ([x['orig']] if x.get('orig') else [])+[p['ex']['j'] for p in x.get('phr',[]) if p.get('ex')]: out.append((f'o{i//40}',plain(t),0,None))
         if x['type']=='t': out.append(('ot',plain(x['open']),0,None))
     for i,x in enumerate(ld('read.json')):
         for p in x['p']: out.append((f'r{i//2}',plain(''.join(t if isinstance(t,str) else t[0] for t in p)),0,('p',p)))
@@ -51,8 +52,21 @@ def long(s):
     return o
 def g2p(s): return pyopenjtalk.g2p(s,kana=True)
 kata=lambda s:''.join(chr(ord(c)+0x60) if 'ぁ'<=c<='ゖ' else c for c in s)
+RUBY=json.load(open(f'{ROOT}/raw/ruby.json',encoding='utf-8')) if os.path.exists(f'{ROOT}/raw/ruby.json') else {}
 MISS=[]
-def spoken(text,src):
+def spoken(text,src): return repeat(spoken0(text,src))
+def spoken0(text,src):
+    if text not in SAY and re.search('云|這入|幸子',text): # 合成が必ず読み違える書き方
+        t=text.replace('云','言').replace('這入','ハイ').replace('幸子','さちこ'); r=spoken1(t,src and (src[0],src[1].replace('云','言').replace('這入','ハイ').replace('幸子','さちこ') if isinstance(src[1],str) else src[1],*src[2:]),text); return r
+    return spoken1(text,src,text)
+def spoken1(text,src,orig):
+    """原文にルビがあれば、読み違えている語だけをルビで置き換えてから合成に渡す"""
+    t=say(text,src)
+    if text in SAY: return t
+    for a,y in RUBY.get(orig,[]):
+        if a in t and long(y) not in long(g2p(t)): t=t.replace(a,y,1)
+    return t
+def say(text,src):
     """合成に渡す文字。読みが合えば原文のまま、違えば平仮名・片仮名に置き換えたうちで正しく読まれるもの"""
     if text in SAY: return SAY[text]
     if not src or src[0]=='p': return text
@@ -93,7 +107,9 @@ if __name__=='__main__':
     for (g,t,w,_),d in zip(it,clips):
         if g not in bufs: bufs[g]=bytearray(); names.append(g)
         idx.append([fnv(t+('#1' if w else '')),names.index(g),len(bufs[g]),len(d)]); bufs[g]+=d
-    for i,g in enumerate(names): open(f'{ROOT}/audio/{i:03d}.mp3','wb').write(bufs[g])
+    # 中身が変われば名前も変わる。古い索引が新しい音声の別の位置を鳴らさないように
+    fs=[f'{i:03d}-{hashlib.md5(bufs[g]).hexdigest()[:6]}.mp3' for i,g in enumerate(names)]
+    for f,g in zip(fs,names): open(f'{ROOT}/audio/{f}','wb').write(bufs[g])
     assert len({x[0] for x in idx})==len(idx),'键冲突'
-    with open(f'{ROOT}/data/audio.json','w') as f: f.write('[\n'+',\n'.join(json.dumps(x,separators=(',',':')) for x in idx)+'\n]\n')
+    with open(f'{ROOT}/data/audio.json','w') as f: f.write('{"files":'+json.dumps(fs)+',\n"clips":[\n'+',\n'.join(json.dumps(x,separators=(',',':')) for x in idx)+'\n]}\n')
     print(len(idx),'段',len(names),'个文件',sum(map(len,bufs.values()))//1048576,'MB，最大',max(map(len,bufs.values()))//1024,'KB')

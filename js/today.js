@@ -3,6 +3,7 @@ import { store, dayTotal, active, streak, stage, waiting } from './store.js';
 import { data, talk, sayBtn } from './words.js';
 import { pitch, marked, hasKanji } from './jp.js';
 import { plan } from './review.js';
+import { cite } from './source.js';
 import { CATS, accuracy, startQuiz } from './quiz.js';
 // 首页：今天的词、今天要做的事、练习入口
 
@@ -15,7 +16,7 @@ const quizCat = () => { // 正确率最低的一类；还没做够的按日期�
   return weak && hash(dayOf()) % 2 ? weak.c : cs[hash(dayOf()) % cs.length];
 };
 export const tasks = () => {
-  const t = dayTotal(dayOf()), p = plan(), qn = Object.entries(t.q).reduce((a, [k, x]) => k === '读解' || k === '听解' ? a : a + x[1], 0), c = quizCat(), first = !['语法', '类义', '搭配', '敬语'].some(k => accuracy(k).n), odd = hash(dayOf() + 'r') % 2, w = [['写作', '#write', '译一句中文，交给 Claude 批改'], ['对话', '#talk', '选一个场景，和对方谈成一件事']][hash(dayOf() + 'o') % 3 ? 0 : 1];
+  const t = dayTotal(dayOf()), p = plan(), qn = Object.entries(t.q).reduce((a, [k, x]) => k === '读解' || k === '听解' ? a : a + x[1], 0), c = quizCat(), first = !['语法', '类义', '搭配', '敬语'].some(k => accuracy(k).n), odd = hash(dayOf() + 'r') % 2, w = [['写作', '#write', '把一句中文译回日语，再和名家原文比'], ['对话', '#talk', '选一个场景，和对方谈成一件事']][hash(dayOf() + 'o') % 3 ? 0 : 1];
   return [
     { k: '复习', t: p.due.length + p.fresh.length ? [p.due.length && `${p.due.length} 张到期`, p.fresh.length && `${p.fresh.length} 个新词`].filter(Boolean).join('，') : t.r ? `已复习 ${t.r} 次` : '今天没有到期的', href: '#review', done: !(p.due.length + p.fresh.length) },
     first ? { k: '摸底', t: '24 道题，先看看短板在哪', act: 'daily', arg: 'test' } : { k: '辨析', t: qn ? `已做 ${qn} 题` : `10 道${CATS[c]}题`, act: 'daily', arg: c, done: qn >= 10 },
@@ -34,7 +35,7 @@ export const today = {
       <div class="lead3"><h1>${w8 ? '正在取回你的进度' : left ? html`今天有 <b>${left}</b> 张卡片` : T.r ? '今天的卡片都过完了' : '先学几个新词'}</h1>
         <p>${w8 ? '取到之后就能开始。' : left ? html`${p.due.length ? `${p.due.length} 张该复习了` : '没有到期的'}，${p.fresh.length} 个新词${per ? `，大约 ${Math.max(1, Math.round(left * per / 60))} 分钟` : ''}。${p.dueAll > p.due.length ? `还有 ${p.dueAll - p.due.length} 张排到明天。` : ''}` : T.r ? `复习 ${T.r} 次，记住 ${Math.round(T.ok / T.r * 100)}%。` : ''}</p>
         <p class="row">${w8 ? '' : html`<a class="btn inv" href="#review">${left ? '开始复习' : '多学几个'}</a>`}${s > 1 ? html`<span>连续第 ${s} 天</span>` : ''}</p></div>
-      ${c ? html`<div class="wodx"><p class="wz">${c.zh}</p><p lang="ja">${marked(c.ex[0].j)}</p><p class="wn">${talk(c.nu)}</p><button class="lnk" data-act="open" data-arg="${c.id}">看完整词条</button></div>
+      ${c ? html`<div class="wodx"><p class="wz">${c.zh}</p><p lang="ja">${marked(c.ex[0].j)}</p>${cite(c.ex[0].src)}<p class="wn">${talk(c.nu)}</p><button class="lnk" data-act="open" data-arg="${c.id}">看完整词条</button></div>
       <p class="wod" lang="ja" style="--n:${[...c.w].length}">${hasKanji(c.w) ? html`<b>${c.w}</b>${pitch(c.r, c.ac?.[0])}` : html`<b>${pitch(c.w, c.ac?.[0])}</b>`}</p>` : ''}</div></section>
     <div class="band duo"><section><h2>今天的安排</h2><ul class="tasks">${l.map(t => html`<li class="${t.done ? 'done' : ''}">${t.href ? html`<a href="${t.href}">` : html`<button data-act="${t.act}" data-arg="${t.arg}">`}<i aria-hidden="true">${t.done ? '○' : ''}</i><b>${t.k}</b><span>${t.t}</span>${t.done ? html`<small>完成</small>` : ''}${t.href ? html`</a>` : html`</button>`}</li>`)}</ul></section>
       <section><h2>这一周</h2>${week()}</section></div>`;
@@ -52,9 +53,9 @@ export const practice = {
     return html`<div class="band"><h1>练习</h1><div class="shelf">
       <section><b class="tab" lang="ja" aria-hidden="true">辨</b><div><h2>辨析</h2><ul class="picks">${Q.map(([k, t, d]) => html`<li><button data-act="quiz" data-arg="${k}"><strong>${t}</strong><span>${d}</span>${acc(k)}</button></li>`)}</ul>
         <p class="row"><button class="btn line" data-act="quiz" data-arg="mix">混合 10 题</button><button class="btn line" data-act="quiz" data-arg="wrong">重做错题${wrong ? `（${wrong}）` : ''}</button><button class="btn line" data-act="quiz" data-arg="test">摸底 24 题</button><a class="btn line" href="#compare">看类义语讲解</a></p></div></section>
-      <section class="one"><b class="tab" lang="ja" aria-hidden="true">読</b><div><h2>精读</h2><p>原创的評論、随筆、小説，可以竖排。计时读完，答设问，写要約。</p></div><a class="btn" href="#read">选一篇</a></section>
-      <section class="one"><b class="tab" lang="ja" aria-hidden="true">聴</b><div><h2>听解</h2><p>听写抓缩约和同音词；对话练听出言外之意。</p></div><a class="btn" href="#listen">去听</a></section>
-      <section class="one"><b class="tab" lang="ja" aria-hidden="true">書</b><div><h2>写作</h2><p>中译日、敬语改写、作文。Claude 用红笔改，逐条讲原因。</p></div><a class="btn" href="#write">去写</a></section>
+      <section class="one"><b class="tab" lang="ja" aria-hidden="true">読</b><div><h2>精读</h2><p>漱石、太宰、寺田寅彦等名家的原文，可以竖排。计时读完，答设问，写要約。</p></div><a class="btn" href="#read">选一篇</a></section>
+      <section class="one"><b class="tab" lang="ja" aria-hidden="true">聴</b><div><h2>听解</h2><p>听写国会发言和小说台词；从戏剧、小说的对话里听出言外之意。</p></div><a class="btn" href="#listen">去听</a></section>
+      <section class="one"><b class="tab" lang="ja" aria-hidden="true">書</b><div><h2>写作</h2><p>把名家的句子译回日语、敬语改写、作文。Claude 用红笔改，逐条讲原因。</p></div><a class="btn" href="#write">去写</a></section>
       <section class="one"><b class="tab" lang="ja" aria-hidden="true">話</b><div><h2>对话</h2><p>客诉、面试、押金、婉拒上司。谈完复盘。</p></div><a class="btn" href="#talk">选场景</a></section>
       <section class="one"><b class="tab" lang="ja" aria-hidden="true">弱</b><div><h2>弱词短文</h2><p>Claude 把你最容易忘的词写进一篇短文，你再把词填回去。</p></div><a class="btn" href="#story">写一篇</a></section>
     </div></div>`;
