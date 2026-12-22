@@ -1,7 +1,7 @@
 import { openLive } from './openai.js';
 import { openMic, closeMic, tape } from './record.js';
 import { voiceRules } from './ai.js';
-// 实时语音对话：声音由浏览器和 OpenAI 直接传，钥匙和开场设定经自己的服务器。双方可以同时说话、互相打断
+// 实时语音对话：声音由浏览器和 OpenAI 直接传。双方可以同时说话、互相打断
 export const canCall = !window.claude && !!window.RTCPeerConnection && !!navigator.mediaDevices?.getUserMedia;
 const LIMIT = 30 * 60, TAPE = 11 * 60; // 一场最多半小时；只录前 11 分钟，再长 AI 一次听不完
 
@@ -14,6 +14,20 @@ export function captions() {
     const to = last && last.me === me && !cut ? last : !cut && prev && prev.me === me && start - prev.end < 900 ? prev : null;
     if (to) { to.j += text; to.end = Math.max(to.end, end); } else if (text.trim()) list.push({ me, j: text.trimStart(), start, end });
   } };
+}
+/** 等浏览器把可用的网络路径都写进 SDP */
+async function gather(pc) {
+  await pc.setLocalDescription(await pc.createOffer());
+  if (pc.iceGatheringState !== 'complete') await new Promise(r => { const t = setTimeout(r, 3000); pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }; });
+}
+/** 不开麦克风，只接通一下就挂断：检查语音对话能不能用 */
+export async function testCall() {
+  const pc = new RTCPeerConnection(), dc = pc.createDataChannel('oai-events'); pc.addTransceiver('audio', { direction: 'recvonly' });
+  try {
+    const up = new Promise((ok, no) => { dc.onmessage = m => { try { if (JSON.parse(m.data).type === 'session.started') ok(); } catch { /* 忽略 */ } }; setTimeout(() => no({ code: 'net', detail: '接通后没有回应' }), 20000); }); up.catch(() => {});
+    await gather(pc); const r = await openLive({ instructions: 'テストです。何も話さないでください。', voice: 'harema' }, pc.localDescription.sdp);
+    await pc.setRemoteDescription({ type: 'answer', sdp: r.transport.sdp }); await up; dc.send(JSON.stringify({ type: 'session.close' })); await new Promise(r => setTimeout(r, 300));
+  } finally { pc.close(); }
 }
 /** 开始通话。on({state, turns, code})：state 为 connecting / on / ended / failed */
 export function startCall(scene, { voice = 'harema', patient = true, slow = false, on }) {
@@ -41,8 +55,7 @@ export function startCall(scene, { voice = 'harema', patient = true, slow = fals
       mic.getAudioTracks().forEach(t => pc.addTrack(t, mic)); dc = pc.createDataChannel('oai-events');
       dc.onmessage = m => { try { got(JSON.parse(m.data)); } catch (e) { console.error(e); } }; dc.onclose = () => { closed(); if (t0) finish('ended', asked || 'net'); };
       pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') finish(t0 ? 'ended' : 'failed', 'net'); };
-      await pc.setLocalDescription(await pc.createOffer());
-      if (pc.iceGatheringState !== 'complete') await new Promise(r => { const t = setTimeout(r, 3000); pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }; });
+      await gather(pc);
       const r = await openLive({ instructions: voiceRules(scene) + (slow ? '\n話す速さ：いつもより少しゆっくり、はっきり。' : ''), voice, speech_eagerness: patient ? 'low' : 'medium',
         input: [{ type: 'message', role: 'developer', content: [{ type: 'input_text', text: scene.open ? `今すぐ、日本語でこう話し始めてください：「${scene.open}」 言い終えたら黙って、相手の返事を待ってください。` : '今すぐ、役の人物として日本語で短く話しかけてください。言い終えたら黙って、相手の返事を待ってください。' }] }] }, pc.localDescription.sdp, ctl.signal);
       if (ctl.signal.aborted) return; await pc.setRemoteDescription({ type: 'answer', sdp: r.transport.sdp });

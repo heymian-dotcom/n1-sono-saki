@@ -5,7 +5,7 @@ import { data, talk, sayBtn } from './words.js';
 import { pitch, marked, hasKanji } from './jp.js';
 import { plan } from './review.js';
 import { cite } from './source.js';
-import { canCloud } from './cloud.js';
+import { canCloud } from './key.js';
 import { CATS, accuracy, startQuiz } from './quiz.js';
 // 首页：今天的词、今天要做的事、练习入口
 

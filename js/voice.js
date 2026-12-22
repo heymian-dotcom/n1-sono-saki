@@ -2,7 +2,7 @@ import { store } from './store.js';
 import { hash, toast } from './dom.js';
 import { load } from './live.js';
 import { speech, transcribe, aiOn } from './openai.js';
-import { canCloud, onCloud } from './cloud.js';
+import { canCloud, onCloud } from './key.js';
 import { canRecord, record, route } from './record.js';
 import { recall, keep as store2 } from './memo.js';
 import { norm, diff, same } from './jp.js';

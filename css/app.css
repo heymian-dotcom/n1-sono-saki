@@ -217,7 +217,6 @@ del{color:var(--sub);text-decoration:line-through 2px var(--shu)}ins{color:var(-
 .qr .btn{justify-self:center}
 .offer{display:grid;gap:12px;padding:18px 16px;background:var(--wash);border-radius:12px}
 /* AI 老师：登录、通话、跟读、材料 */
-.devs{display:grid}.devs li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.devs small{display:block;color:var(--sub);font-size:13px}
 .offer .mini{display:inline-flex;align-items:center;gap:8px}.offer .mini select{width:auto}.offer label.ck{display:inline-flex;align-items:center;gap:8px;min-height:44px}.offer .ck input{width:20px;height:20px;accent-color:var(--shu)}
 .mike{color:var(--shu-t)}.mike:hover{background:var(--wash)}
 .call{display:grid;gap:10px;padding:16px;background:var(--shu);color:var(--on);border-radius:12px;position:sticky;top:64px;z-index:5}.call .note{color:inherit;opacity:.9}.call b{font-size:22px;font-variant-numeric:tabular-nums}.call .btn.main{background:var(--on);color:#a3260f}.call .btn.line{box-shadow:inset 0 0 0 1px #fff9}
@@ -229,4 +228,5 @@ del{color:var(--sub);text-decoration:line-through 2px var(--shu)}ins{color:var(-
 .vr,.mat,.diag{display:grid;gap:16px}.vr{border-top:1px solid var(--line);padding-top:18px}
 .pics{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.pics figure{position:relative}.pics img{height:150px;width:auto;max-width:60vw;object-fit:cover;border-radius:8px;display:block}.pics .x{position:absolute;top:4px;right:4px;background:var(--bg);border-radius:50%}
 .days{display:grid;gap:8px;counter-reset:d}.days li{display:grid;grid-template-columns:26px 1fr;gap:10px;counter-increment:d}.days li::before{content:counter(d);font-weight:700;color:var(--shu-t)}
-#aDev>*+*,#ghD>*+*{margin-top:14px}#sheet .sheet-in>h2:first-of-type{padding-right:44px}.composer.still{position:static}
+.mask:not(:placeholder-shown){-webkit-text-security:disc}.twin{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:420px){.twin{grid-template-columns:1fr}}.steps .form,.offer .form{padding:0}#sheet .sheet-in>h2:first-of-type{padding-right:44px}.composer.still{position:static}
+.tests{display:grid}.tests li{display:grid;grid-template-columns:28px 1fr;padding:9px 0;border-bottom:1px solid var(--line)}.tests b{color:var(--sub)}.tests .yes b{color:var(--ai)}.tests .no b{color:var(--shu-t)}.tests small{display:block;color:var(--sub);font-size:14px;overflow-wrap:anywhere}

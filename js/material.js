@@ -2,7 +2,6 @@ import { $, html, put, toast, uid, ago } from './dom.js';
 import { store, saveItem, tally } from './store.js';
 import { talk, sayBtn, findWord } from './words.js';
 import { studyText, explain, aiError, noAI } from './ai.js';
-import { readPage } from './openai.js';
 import { shadowBtn } from './shadow.js';
 import { live } from './live.js';
 // 读自己的：贴一段文字、一个网址，或拍一张照片，让 AI 带着精读
@@ -32,7 +31,7 @@ export const material = {
       ${d ? html`${matView(d)}<section class="tryit ai-only"><h3>接着问</h3><div class="row ask"><input id="matQ" placeholder="例如：这封信到底是不是在拒绝？" autocomplete="off"><button class="btn" data-act="matAsk">问</button></div><p id="matA" class="answer" aria-live="polite"></p></section>`
       : html`<p class="lead2">工作邮件、新闻、小说的一页、店门口的告示都行。${noAI}</p>
       ${m.tab === 'text' ? html`<textarea id="matT" class="gen tall" lang="ja" rows="10" data-draft="mat" placeholder="把日语贴在这里" aria-label="日语材料">${live.drafts.mat || ''}</textarea>`
-      : m.tab === 'url' ? html`<input id="matU" type="url" inputmode="url" data-draft="matU" value="${live.drafts.matU || ''}" placeholder="https://" aria-label="网址" autocomplete="off"><p class="note">要登录或付费才看得到全文的网页取不到，可以改成贴文字或拍照。</p>`
+      : m.tab === 'url' ? html`<input id="matU" type="url" inputmode="url" data-draft="matU" value="${live.drafts.matU || ''}" placeholder="https://" aria-label="网址" autocomplete="off"><p class="note">AI 会自己打开网页读。要登录或付费才看得到全文的读不到，可以改成贴文字或拍照。</p>`
       : html`<div class="pics" id="pics">${pics.map((p, i) => html`<figure><img src="${p}" alt="第 ${i + 1} 张照片"><button class="x" data-act="matDrop" data-arg="${i}" aria-label="去掉这张">×</button></figure>`)}<label class="btn line file">${pics.length ? '再加一张' : '拍照或选照片'}<input type="file" id="matF" accept="image/*" multiple></label></div><p class="note">最多 6 张。照片只在这次用，不会存进学习记录。</p>`}
       <div class="row"><button class="btn main ai-only" data-act="matGo" id="matGo" ${busy ? html`disabled` : ''}>${busy ? 'AI 正在读……' : '带我精读'}</button>${busy ? html`<button class="btn line" data-act="matStop">停</button>` : ''}</div><p class="err" id="matE" role="alert"></p>
       ${l.length ? html`<h2>读过的材料</h2><ul class="notes">${l.slice(0, 30).map(([id, n]) => html`<li><button data-act="matOpen" data-arg="${id}"><b>材</b><span lang="ja">${n.t}</span><small>${ago(n.at)}</small></button></li>`)}</ul>` : ''}`}</div>`;
@@ -47,15 +46,16 @@ export const material = {
       else { images = pics; if (!images.length) return bad('先拍一张或选一张照片。'); }
       ctl = new AbortController(); busy = true; material.draw(); let err = '', ok = false;
       try {
-        if (url) { let p; try { p = await readPage(url, ctl.signal); } catch (e) { throw e.code === 'bad_url' || /^page_/.test(e.code || '') ? { say: '这个网页取不到内容，可能要登录，或者网站不让读。可以改成贴文字或拍照。' } : e; } text = p.text.slice(0, 20000); if (text.length < 60 || !/[ぁ-ん]/.test(text)) throw { say: '这个网页里没有找到日语正文。可以改成贴文字或拍照。' }; }
-        const d = await studyText({ text, images, signal: ctl.signal }), id = 'm' + uid(); saveItem('notes', id, { kind: 'mat', ref: 'mat', t: d.title || '材料', at: Date.now(), d: { ...d, text: (images.length ? d.text : text).slice(0, 8000), url } });
+        const d = await studyText({ text, images, url, signal: ctl.signal }), id = 'm' + uid();
+        if (url && !d.opened) throw { say: '这个网页没能读到正文，可能要登录，或者网站不让读。可以改成贴文字或拍照。' };
+        saveItem('notes', id, { kind: 'mat', ref: 'mat', t: d.title || '材料', at: Date.now(), d: { ...d, text: (images.length ? d.text : text).slice(0, 8000), url } });
         tally({ t: { 材料: [1, 1] } }); m.id = id; pics = []; live.drafts.mat = live.drafts.matU = ''; ok = true;
       } catch (e) { err = e?.say ?? aiError(e); }
       busy = false; ctl = null; if (location.hash === '#material') { material.draw(); if (ok) scrollTo(0, 0); else bad(err); } else if (ok || err) toast(ok ? '材料读好了，回到「读自己的」看' : `材料没有读成：${err}`);
     },
     async matAsk(_, b) {
       const q = $('#matQ').value.trim(), d = store.notes[M().id]?.d, out = $('#matA'); if (!q) return $('#matQ').focus(); b.disabled = true; out.textContent = 'AI 正在想……';
-      try { await explain(`${d.title}\n${d.text}\n${d.gist}`, q, { effort: 'medium', onText: ({ text }) => put(out, talk(text)) }); } catch (e) { out.textContent = aiError(e); } finally { b.disabled = false; }
+      try { await explain(`${d.title}\n${d.text || `网页：${d.url}`}\n${d.gist}`, q, { effort: 'medium', ...(d.url && !d.text && { domains: [new URL(d.url).hostname.replace(/^www\./, '')] }), onText: ({ text }) => put(out, talk(text)) }); } catch (e) { out.textContent = aiError(e); } finally { b.disabled = false; }
     },
   },
 };

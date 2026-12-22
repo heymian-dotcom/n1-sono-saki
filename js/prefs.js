@@ -3,9 +3,11 @@ import { store, setPrefs, exportAll, importAll, resetProgress } from './store.js
 import { DECKS, all, data } from './words.js';
 import { voiceInfo, voiceOff, canSpeak, say, paint, pace } from './voice.js';
 import { plain } from './jp.js';
-import { canSync, linked, link, unlink, syncNow, offer, refuse, linkUrl, KEY_URL, wiped } from './sync.js';
+import { canSync, linked, link, unlink, syncNow, offer, refuse, linkUrl, KEY_URL} from './sync.js';
 import { generate } from './vendor/lean-qr.js';
-import { canCloud, serverUrl, server, signedIn, connectServer, forgetServer, offeredServer, refuseServer, prepare, signIn, signOut, addPasskey, devices, revoke, cloudError, deviceName } from './cloud.js';
+import { canCloud, hasKey, signedIn, sealed, setup, unlock, lock, forget, checkKey, cleanKey, shareUrl, offeredKey, refuseKey, cloudError, deviceName, onCloud } from './key.js';
+import { abilities, freshModels } from './openai.js';
+import { checkBox, checkList, runChecks, forgetChecks } from './selfcheck.js';
 const opt = (v, l, cur) => html`<option value="${v}" ${raw(String(cur) === String(v) ? 'selected' : '')}>${l}</option>`;
 // 设置
 const SY = { ok: canSync ? '已同步。换一台接上的设备，也能接着学。' : '已同步到你的账号，换设备也能接着学。', busy: '正在同步……', soon: '有新的进度，停手十几秒后自动上传。', wait: '正在连接……', retry: '云端没有应答，稍后自动再试。', local: canSync ? '目前只存在这台设备的浏览器里。' : '目前只存在这台设备的浏览器里。建议时常导出备份。' };
@@ -25,66 +27,65 @@ const getKey = html`<a href="${KEY_URL}" target="_blank" rel="noopener">到 GitH
 const syncView = () => {
   const on = linked(), o = offer(), err = html`<p class="err" id="gE" role="alert"></p>`;
   if (o) return html`<div class="offer"><h3>把这台设备接上？</h3><p>接上后，这台设备的学习记录会和那份记录合在一起，之后自动同步。${o.other ? '这台设备原来接着的是另一份记录，接上后就换成这一份。' : ''}</p><p class="note">只接你自己设备上显示的二维码：接上以后，对方也看得到你的学习记录。</p><p class="row"><button class="btn main" id="gGo" data-act="accept">接上</button><button class="btn line" data-act="decline">不用了</button></p>${err}</div>`;
-  if (on?.cloud) return html`<p id="sy" class="${on.stop ? 'err' : ''}">${syncText()}</p><p class="note" id="syT">${when(on.last)}</p><p>学习记录存在你自己的 AI 服务器上，登录了的设备会自动合在一起。</p><p class="row"><button class="btn line" data-act="now">马上同步</button></p>`;
-  if (!on) return html`<p id="sy">${syncText()}</p><p>手机和电脑各学各的，进度自动合在一起。<b>登录上面的 AI 服务器，就会自动同步</b>，不用再设别的。</p>
-    <details class="grp" id="ghD"><summary><b>不用服务器，改用 GitHub 同步</b><span>记录存在你自己的 GitHub 账号里</span></summary><p>最省事的做法：先在电脑上接好，再用手机扫码。</p>
+  if (!on) return html`<p id="sy">${syncText()}</p><p>手机和电脑各学各的，进度自动合在一起，存在你自己的 GitHub 账号里。最省事的做法：先在电脑上接好，再用手机扫码。</p>
     <h3>第一次设置</h3><ol class="steps"><li><p>${getKey}</p></li><li>${keyForm}${err}</li></ol>
     <h3>已经在另一台接好了</h3><p>先在那台的设置里点「接上另一台设备」。</p><ul class="dots"><li>这台是手机：用相机扫那边的二维码。</li><li>这台是电脑：在手机上点「复制连接码」，发给自己，再贴进上面的框里。</li></ul>
-    <p class="note">这把钥匙只能读写你账号里的 Gists（GitHub 里放小文件的地方），碰不到你的代码。它只存在你自己设备的浏览器里，不要发给别人。学习记录不会公开列出，但知道网址的人看得到。</p></details>`;
+    <p class="note">这把钥匙只能读写你账号里的 Gists（GitHub 里放小文件的地方），碰不到你的代码。它只存在你自己设备的浏览器里，不要发给别人。学习记录不会公开列出，但知道网址的人看得到。</p>`;
   if (on.stop) return html`<p id="sy" class="err">${syncText()}</p><ol class="steps"><li><p>${getKey}</p></li><li>${keyForm}${err}</li></ol>
     <p class="row"><button class="btn line" data-act="now">不换钥匙，再试一次</button></p>${bye}`;
   return html`<p id="sy">${syncText()}</p><p class="note" id="syT">${when(on.last)}</p>
     <div class="row"><button class="btn line" data-act="now">马上同步</button><button class="btn line" data-act="qr" aria-expanded="${String(showQR)}">${showQR ? '收起二维码' : '接上另一台设备'}</button></div>
     ${showQR ? html`<div class="qr">${qr(linkUrl())}<p><b>另一台是手机</b>：用相机对准它，点弹出来的链接，再点「接上」。</p><p><b>另一台是电脑</b>：复制连接码，发到那台电脑，贴进它的设置页。</p><button class="btn main" data-act="code">复制连接码</button><p class="note">二维码和连接码里都有你的钥匙，别发给别人。</p></div>` : ''}
-    ${signedIn() ? html`<p class="row"><button class="btn line" data-act="toCloud">改由 AI 服务器同步</button></p><p class="note">你已经登录了自己的服务器，可以不再用 GitHub。每台设备都要改一次，进度会合在一起。</p>` : ''}
     <p><a class="tap" href="https://gist.github.com/${on.gist}" target="_blank" rel="noopener">看看存了什么</a></p>${bye}`;
 };
 const bye = html`<p class="row"><button class="lnk tap" data-act="unlink">断开这台设备</button><span id="ul2" hidden>断开后不再同步，这台设备上的进度还在。<button class="btn warn" data-act="unlink2">确定断开</button></span></p>`;
 /** 重画同步这一块，键盘焦点留在原来的按钮上 */
 const redraw = () => {
   const s = $('#syncBox'); if (!s) return; const f = s.contains(document.activeElement) && document.activeElement, at = f && (f.dataset.act ? `[data-act="${f.dataset.act}"]` : f.id && '#' + f.id);
-  const op = $('#ghD')?.open; put(s, syncView()); if (op && $('#ghD')) $('#ghD').open = true; if (f) (at && $(at, s) || $('button,input,a', s))?.focus({ preventScroll: true });
+  put(s, syncView()); if (f) (at && $(at, s) || $('button,input,a', s))?.focus({ preventScroll: true });
 };
 async function connectWith(text) {
   const b = $('#gGo'), say = t => { const e = $('#gE'); if (e) e.textContent = t; }; if (b) { b.disabled = true; b.textContent = '正在连接…'; } say('');
   try { const r = await link(text); showQR = false; redraw(); toast(!r.ok ? '接上了，但进度还没取完，联网后会自动补上' : r.made ? '接上了，已新建一份学习记录' : '接上了，进度已经合在一起'); }
   catch (e) { const now = $('#gGo'); if (now) { now.disabled = false; now.textContent = '接上'; } say(e.message || '没接上，请再试一次。'); if (!e.message) console.error(e); }
 }
-// —— AI 老师：登录自己的服务器 ——
-const DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/heymian-dotcom/n1-sono-saki/tree/main/server';
-let showAt = false, dev = null, home = null; // dev 已登录时的设备与用量；home 服务器状态（有没有主人）
-const aiErr = html`<p class="err" id="aE" role="alert"></p>`;
+// —— AI 老师：钥匙和登录 ——
+const KEYS = 'https://platform.openai.com/api-keys';
+let showAt = false, can = null, asking = false; // can：账号里有哪些模型可用
+const aiErr = html`<p class="err" id="aE" role="alert"></p>`, userBox = html`<input type="text" name="username" autocomplete="username" value="N1 之后" hidden>`, FACE = () => deviceName() === 'iPhone' ? '面容 ID' : '指纹、面容或设备密码';
+const pw = (id, label, kind) => html`<input id="${id}" type="password" autocomplete="${kind}-password" aria-label="${label}" placeholder="${label}">`;
+const NEED = { best: ['批改、讲解、精读、诊断', 'gpt-6.3-astra'], ear: ['跟读和发音讲评', 'gpt-6.3-astra'], live: ['语音对话', 'gpt-live-1.2'], speech: ['AI 的自然语音', 'gpt-audio-1.5'] };
+const inForm = html`<form class="form" data-submit="aiIn">${userBox}<label>登录密码${pw('aP', '你自己定的密码', 'current')}</label><button class="btn main" id="aGo">登录</button></form>`;
 const aiView = () => {
-  const o = offeredServer(), at = server();
-  if (o) return html`<div class="offer"><h3>连到这台 AI 服务器？</h3><p><b>${o}</b></p><p class="note">只连你自己开的服务器。别人的服务器看得到你写的东西和学习记录。${at ? `现在连着的是 ${at}，连上后会换掉。` : ''}</p><p class="row"><button class="btn main" id="aGo" data-act="aiLink" data-arg="${o}">是我的，连上</button><button class="btn line" data-act="aiNo">不是，不要连</button></p>${aiErr}</div>`;
-  if (!at) return html`<p>批改、讲解、语音对话、听你发音、带你读自己的材料，用你自己的 OpenAI 账号。钥匙放在你自己的服务器上，要登录才能用；别人打开这个网页，也用不到你的 AI。</p>
-    <ol class="steps"><li><p><a href="${DEPLOY}" target="_blank" rel="noopener">开一台自己的服务器</a>。免费，在 Cloudflare 上，照画面走：登录或注册，填两样东西——OpenAI 钥匙，和你自己定的登录密码（至少 10 个字符），再点部署。</p></li>
-      <li><p>部署好后打开它给的网址，点「连到 N1 之后」。或者把网址贴在这里：</p><form class="pair" data-submit="aiSet"><input id="aU" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="服务器网址" placeholder="n1-after-ai.….workers.dev"><button class="btn main" id="aGo">连上</button></form>${aiErr}</li></ol>`;
-  if (!signedIn()) return html`<p>服务器：<b>${at}</b></p><p>${home?.passkeys === 0 ? `第一次登录：输入你部署时定的密码，再用${deviceName() === 'iPhone' ? '面容 ID' : '指纹、面容或设备密码'}建一把通行密钥。以后登录两样都要。` : '登录要两样：你定的密码，和这台设备上的通行密钥。'}</p>
-    <form class="pair" data-submit="aiIn"><input type="text" name="username" autocomplete="username" value="N1 之后" hidden><input id="aP" type="password" autocomplete="current-password" aria-label="登录密码" placeholder="登录密码"><button class="btn main" id="aGo">${home?.passkeys === 0 ? '建立并登录' : '登录'}</button></form>${aiErr}
-    <p class="note">没有苹果通行密钥的电脑：登录时选「使用手机或平板」，用 iPhone 扫码验证；登录后可以给这台电脑单独建一把。忘了密码，或者设备都丢了：到 Cloudflare 后台改 APP_PASSWORD，旧的登录会全部作废，再重新登记。</p>
-    <p><button class="lnk tap" data-act="aiForget">换一台服务器</button></p>`;
-  const d = dev, K = { text: '批改和讲解', voice: '语音对话', audio: '听写、朗读和录音', page: '核对网页' }, day = t => new Date(t).toLocaleDateString('zh-CN');
-  return html`<p>已登录。AI 功能都可以用了。</p>${d ? html`<p class="note">今天用了：${Object.entries(K).map(([k, t], i) => html`${i ? '，' : ''}${t} ${d.usage[k] || 0} 次`)}。每天有上限（${d.limits.text} 次批改、${d.limits.voice} 场语音），防止万一。</p>
-    <details class="grp" id="aDev"><summary><b>管理登录</b><span>${d.passkeys.length} 把通行密钥，${d.sessions.length} 台设备登录着</span></summary>
-      <ul class="devs">${d.passkeys.map(p => html`<li><span>${p.name || '通行密钥'}<small>建于 ${day(p.created)}，上次用 ${day(p.used)}</small></span>${d.passkeys.length > 1 ? html`<button class="btn line warn" data-act="aiDel" data-arg="${p.id}">删除</button>` : ''}</li>`)}</ul>
-      <form class="pair" data-submit="aiAdd"><input type="text" name="username" autocomplete="username" value="N1 之后" hidden><input id="aP" type="password" autocomplete="current-password" aria-label="登录密码" placeholder="再输一次密码"><button class="btn" id="aGo">给这台设备加通行密钥</button></form>${aiErr}
-      <p class="row"><button class="btn line" data-act="aiOthers">登出其他设备</button></p></details>` : ''}
-    ${showAt ? html`<div class="qr">${qr(serverUrl())}<p><b>另一台是手机</b>：用相机对准它，点弹出来的链接，再用同一个密码和通行密钥登录。</p><p><b>另一台是电脑</b>：复制链接，在那台电脑上打开。</p><button class="btn main" data-act="aiCopy">复制链接</button><p class="note">里面只有服务器的地址，没有密码。</p></div>` : ''}
-    <p class="row"><button class="btn line" data-act="aiMore" aria-expanded="${String(showAt)}">${showAt ? '收起二维码' : '在另一台设备登录'}</button><button class="btn line" data-act="aiOut">登出这台设备</button></p>`;
+  if (offeredKey()) return html`<div class="offer"><h3>在这台设备登录？</h3><p>另一台设备送来了锁着的 OpenAI 钥匙。输入同一个密码，再用同一把通行密钥打开它。</p>${inForm}${aiErr}<p class="note">通行密钥要在这台设备上用得到：苹果设备登录同一个 Apple 账户就有；别的电脑选「使用手机或平板」，用 iPhone 扫码。</p><p><button class="lnk tap" data-act="aiNo">不用了</button></p></div>`;
+  if (!hasKey()) return html`<p>批改、讲解、语音对话、听你发音、带你读自己的材料，都用你自己的 OpenAI 账号。</p>
+    <form class="form" data-submit="aiSet"><ol class="steps"><li><p>到 <a href="${KEYS}" target="_blank" rel="noopener">OpenAI 后台</a>新建一把钥匙（API key），并给它设每月花费上限。复制后贴在这里：</p><input id="aK" class="mask" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="OpenAI 钥匙" placeholder="sk-…" form="none"><p class="note" id="aKs" aria-live="polite"></p></li>
+      <li><p>定一个登录密码，至少 10 个字符：</p>${userBox}<div class="twin">${pw('aP', '登录密码', 'new')}${pw('aQ', '再输一次', 'new')}</div></li>
+      <li><p>点下面的按钮，用${FACE()}建一把通行密钥：</p><button class="btn main" id="aGo">锁好并登录</button></li></ol></form>${aiErr}
+    <p class="note">钥匙用你的密码和通行密钥一起加密，只存在这台设备的浏览器里，用的时候直接发给 OpenAI，不经过别的服务器。别人打开这个网页，里面没有你的钥匙。</p>`;
+  if (!signedIn()) return html`<p>输入密码，再用${FACE()}验证。两样都对才打得开。</p>${inForm}${aiErr}
+    <p class="note">忘了密码，或者通行密钥不见了，就打不开了：把它从这台设备删掉，再贴一把新的钥匙。</p>${gone}`;
+  const no = can && Object.entries(NEED).filter(([k]) => !can[k]);
+  return html`<p>已登录。AI 功能都可以用了。七天没用会自动上锁。</p>
+    ${no?.length ? html`<p class="err">你的 OpenAI 账号里还没有这些模型，相关的功能暂时用不了：${no.map(([, [t, m]], i) => `${i ? '；' : ''}${t}（${m}）`).join('')}。</p>` : ''}
+    ${sealed() ? '' : html`<p class="note">这个浏览器的通行密钥不能参与加密，所以钥匙只用密码加密，通行密钥用来核对是不是你本人。换新版的浏览器重新设一次，就能两样一起加密。</p>`}
+    ${showAt ? html`<div class="qr">${qr(shareUrl())}<p><b>另一台是手机</b>：用相机对准它，点弹出来的链接。</p><p><b>另一台是电脑</b>：复制链接，在那台电脑上打开。</p><button class="btn main" data-act="aiCopy">复制链接</button><p class="note">里面的钥匙是锁着的，没有你的密码和通行密钥打不开。</p></div>` : ''}
+    ${checkList()}
+    <p class="row">${checkBox()}${sealed() ? html`<button class="btn line" data-act="aiMore" aria-expanded="${String(showAt)}">${showAt ? '收起二维码' : '在另一台设备登录'}</button>` : ''}<button class="btn line" data-act="aiOut">上锁</button></p>${gone}`;
 };
-const drawAI = () => { const s = $('#aiBox'); if (!s) return; const open = $('#aDev')?.open; put(s, aiView()); if (open && $('#aDev')) $('#aDev').open = true; };
-/** 服务器状态：没登录时看有没有主人，登录后取用量和设备 */
-async function look() {
-  if (!canCloud || !server() || offeredServer()) return;
-  if (signedIn()) { try { dev = await devices(); } catch { dev = null; } } else { prepare(); try { home = await connectServer(server()); } catch (e) { const x = $('#aE'); if (x) x.textContent = cloudError(e); return; } if ($('#aP')?.value) return; }
-  if (!$('#aGo')?.disabled) drawAI();
-}
+const gone = html`<p class="row"><button class="lnk tap" data-act="aiDel">换钥匙，或从这台设备删掉</button><span id="aD" hidden>删掉后要重新贴钥匙才能用 AI，学习记录不受影响。<button class="btn warn" data-act="aiDel2">确定删掉</button></span></p>`;
+const drawAI = () => { const s = $('#aiBox'); if (s) put(s, aiView()); };
+/** 登录后看看账号里有哪些模型，缺的先说清楚 */
+async function look() { if (!signedIn() || asking) return; asking = true; try { can = await abilities(); } catch { can = null; } asking = false; if (signedIn() && $('#aiBox') && can && Object.keys(NEED).some(k => !can[k])) drawAI(); }
 /** 按钮按下后的一套动作：变灰、出错留字、完成重画 */
 async function aiDo(f, busy, done) {
-  const b = $('#aGo'), was = b?.textContent, say = t => { const e = $('#aE'); if (e) e.textContent = t; }; if (b) { b.disabled = true; b.textContent = busy; } say('');
-  try { const r = await f(); if (b) b.disabled = false; drawAI(); if (done) toast(typeof done === 'function' ? done(r) : done); look(); } catch (e) { if (b?.isConnected) { b.disabled = false; b.textContent = was; } say(cloudError(e)); if (!e.code) console.error(e); prepare(); }
+  const b = $('#aGo'), was = b.textContent, say = t => { const e = $('#aE'); if (e) e.textContent = t; }; if (b.disabled) return; b.disabled = true; b.textContent = busy; say(''); acting = true;
+  try { await f(); acting = false; forgetChecks(); freshModels(); can = null; drawAI(); toast(done); look(); } catch (e) { acting = false; if (b.isConnected) { b.disabled = false; b.textContent = was; } say(cloudError(e)); if (e.code === 'bad_password') $('#aP')?.select(); if (!e.code) console.error(e); }
 }
+let acting = false; onCloud(() => { if (!acting && !$('#aP')?.value && !$('#aK')?.value) drawAI(); }); // 别的标签页登录或上锁了
+/** 钥匙一贴上就问 OpenAI 认不认，不用等到建完通行密钥才发现贴错 */
+let tested = '';
+async function tryKey() { const typed = () => cleanKey($('#aK')?.value || ''), k = typed(), say = t => { const e = $('#aKs'); if (e && typed() === k) e.textContent = t; }; if (!k || k === tested) return; say('正在问 OpenAI 认不认……'); try { await checkKey(k); tested = k; say('这把钥匙可以用。'); } catch (e) { say(cloudError(e)); } }
 export const prefs = {
   title: '设置',
   render() {
@@ -116,7 +117,7 @@ export const prefs = {
         <p class="note">中文翻译、解说、设问和错误选项由 AI 撰写并核对过，难免有疏漏，请以链接里的原文和词典为准。只有三处日语不是引文，是为练习编写的：敬语改写的原句与参考说法、对话练习的场景与常用句、作文的题目与提示。读音用 JMdict（EDRDG，CC BY-SA 4.0）核对；声调来自 Uros O. 的 Kanjium 数据库（CC BY-SA 4.0）。内置录音由 Open JTalk 与名古屋工业大学 MMDAgent 项目的 Mei 声库（CC BY 3.0）合成。${canCloud ? '批改、讲解、语音对话的对方和「AI 的自然语音」都是 OpenAI 的模型生成的，不是真人。' : ''}复习间隔由 FSRS-6 算法计算。</p></section></div>`;
   },
   mount() {
-    look();
+    look(); if ($('#aiBox')) $('#aiBox').oninput = e => { if (e.target.id === 'aK') { clearTimeout(tryKey.t); tryKey.t = setTimeout(tryKey, 500); } };
     if (offer()?.same) { refuse(); redraw(); toast('这台设备已经接上了'); }
     for (const e of document.querySelectorAll('[data-p]')) e.onchange = () => { const v = e.type === 'checkbox' ? e.checked : e.value; setPrefs({ [e.dataset.p]: v !== '' && typeof v === 'string' && !isNaN(v) ? +v : v }); if (e.dataset.p === 'voice') paint(); if (e.dataset.p === 'rate') pace(); };
     for (const e of document.querySelectorAll('[data-deck]')) e.onchange = () => setPrefs({ decks: { ...store.prefs.decks, [e.dataset.deck]: +e.value } });
@@ -124,28 +125,25 @@ export const prefs = {
   },
   onSync: () => {
     const s = $('#sy'), t = $('#syT'), on = linked(); if ($('#gGo')?.disabled) return; // 正在接上，画面由 connectWith 收尾
-    if (canSync && !offer() && !$('#gK')?.value && (!!t !== !!(on && (on.cloud || !on.stop)) || !!on?.stop !== !!s?.classList.contains('err'))) return redraw();
+    if (canSync && !offer() && !$('#gK')?.value && (!!t !== !!(on && !on.stop) || !!on?.stop !== !!s?.classList.contains('err'))) return redraw();
     if (s) s.textContent = syncText(); if (t) t.textContent = when(on?.last);
   },
-  onData: () => { if (!$('#gK')?.value && !$('#gGo')?.disabled) prefs.draw(); },
+  onData: () => { if (!acting && !['#gK', '#aK', '#aP', '#aQ'].some(x => $(x)?.value) && !$('#gGo')?.disabled) prefs.draw(); }, // 正在填的东西别冲掉
   leave: () => { showQR = false; },
   acts: {
     tryVoice: () => say(sample(), { id: 'try' }).catch(e => { if (e?.code !== 'stopped') toast(voiceOff() ? '你关掉了这个页面的朗读，可以在权限菜单里重新打开' : canSpeak() ? '没能播放，换一种声音试试' : '这台设备上没有可用的日语声音'); }),
-    aiSet: () => aiDo(async () => { home = await connectServer($('#aU').value); }, '正在连接…', '连上了，接着登录'), aiLink: at => aiDo(async () => { home = await connectServer(at); }, '正在连接…', '连上了，接着登录'), aiNo: () => { refuseServer(); drawAI(); look(); },
-    aiIn: () => $('#aP').value ? aiDo(() => signIn($('#aP').value), '正在验证…', m => m === 'create' ? '通行密钥建好了，已登录' : '已登录') : $('#aP').focus(),
-    aiAdd: () => $('#aP').value ? aiDo(() => addPasskey($('#aP').value), '正在验证…', '这台设备的通行密钥建好了') : $('#aP').focus(),
-    aiDel: id => aiDo(() => revoke('passkey', id), '', '删掉了，其他设备要重新登录'), aiOthers: () => aiDo(() => revoke('others'), '', '其他设备都登出了'),
-    aiMore: () => { showAt = !showAt; drawAI(); $('[data-act=aiMore]')?.focus({ preventScroll: true }); }, aiCopy: () => navigator.clipboard.writeText(serverUrl()).then(() => toast('链接已复制'), () => toast('没能复制')),
-    aiOut: () => { showAt = false; dev = null; signOut().then(() => { drawAI(); look(); }); }, aiForget: () => { home = dev = null; forgetServer(); drawAI(); },
+    aiSet: () => { const k = cleanKey($('#aK').value), a = $('#aP').value, b = $('#aQ').value; if (!k) return $('#aK').focus(); if (!a) return $('#aP').focus(); aiDo(async () => { if (k !== tested) { await checkKey(k); tested = k; } await setup(k, a, b); tested = ''; }, '正在上锁……', '锁好了，已登录'); },
+    aiIn: () => $('#aP').value ? aiDo(() => unlock($('#aP').value), '正在验证……', '已登录') : $('#aP').focus(), aiNo: () => { refuseKey(); drawAI(); },
+    aiTest: () => runChecks(() => { if (signedIn()) drawAI(); }), aiOut: () => { showAt = false; forgetChecks(); lock(); }, aiDel: () => { $('#aD').hidden = false; }, aiDel2: () => { showAt = false; tested = ''; forget(); drawAI(); toast('已从这台设备删掉'); },
+    aiMore: () => { showAt = !showAt; drawAI(); $('[data-act=aiMore]')?.focus({ preventScroll: true }); }, aiCopy: () => navigator.clipboard.writeText(shareUrl()).then(() => toast('链接已复制'), () => toast('没能复制')),
     link: () => connectWith($('#gK').value),
     accept: () => connectWith(offer().code), decline: () => { refuse(); redraw(); },
     now: async () => { await syncNow(); toast(store.sync === 'ok' ? '已同步' : syncText()); }, qr: () => { showQR = !showQR; redraw(); },
     code: async () => { try { await navigator.clipboard.writeText(linked().code); toast('已复制，贴到另一台设备的设置页'); } catch { toast('没能复制，请改用二维码'); } },
-    toCloud: () => { unlink(); showQR = false; redraw(); toast('改好了，正在经服务器同步'); },
     unlink: () => { $('#ul2').hidden = false; }, unlink2: () => { unlink(); showQR = false; redraw(); toast('已断开。这台设备上的进度还在'); },
     backup: () => save(`n1-backup-${dayOf()}.json`, exportAll(), '备份'),
     anki: () => save(`n1-anki-${dayOf()}.txt`, '#separator:tab\n#html:true\n#columns:词\t读音\t意思\t日语释义\t语感\t例句\n' + all().map(c => [c.w, c.r, c.zh, c.ja, c.nu, (c.ex || []).map(e => plain(e.j) + (e.z ? `<br><small>${e.z}</small>` : '')).join('<br>')].map(x => (x || '').replace(/[\t\n]/g, ' ')).join('\t')).join('\n'), 'Anki 文件'),
-    wipe: () => { $('#wqT').textContent = linked() ? '所有接上的设备，词卡进度都会归零，没法撤销，建议先导出备份。' : server() && canSync ? '这台设备上的词卡进度会归零。以后登录同步时，其他设备的进度会合回来。' : '词卡的进度会全部归零。'; $('#wq2').hidden = false; }, wipe2: () => { wiped(); resetProgress(); $('#wq2').hidden = true; toast('进度已清空'); },
+    wipe: () => { $('#wqT').textContent = linked() ? '所有接上的设备，词卡进度都会归零，没法撤销，建议先导出备份。' : '词卡的进度会全部归零。'; $('#wq2').hidden = false; }, wipe2: () => { resetProgress(); $('#wq2').hidden = true; toast('进度已清空'); },
   },
 };
 /** 试听用的句子，选一句有内置录音的 */

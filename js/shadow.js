@@ -26,7 +26,7 @@ const view = () => {
 };
 const draw = () => { const d = box(), had = !d.open || d.contains(document.activeElement) || document.activeElement === document.body; put(d, view()); if (!d.open) d.showModal(); if (had) $('#shRec').focus({ preventScroll: true }); };
 const drop = () => { st?.rec?.stop(); if (st?.url) URL.revokeObjectURL(st.url); st?.ctl?.abort(); st = null; hush(); shadowActs.el?.pause(); };
-export function openShadow(text, kana = '') { if (!aiReady()) return toast('先到设置里登录 AI 服务器'); drop(); st = { text: text.replace(/[{}]/g, ''), kana }; box().onclose = drop; draw(); }
+export function openShadow(text, kana = '') { if (!aiReady()) return toast('先到设置里登录 AI'); drop(); st = { text: text.replace(/[{}]/g, ''), kana }; box().onclose = drop; draw(); }
 export const shadowActs = {
   shadowOpen: (t, b) => openShadow(t, b.dataset.kana), shadowClose: () => box().close(),
   shadowRef: () => { shadowActs.el?.pause(); return speaking() === 'ref' ? hush() : say(st.text, { id: 'ref' }).catch(e => { if (e?.code !== 'stopped') toast('没能播放示范'); }); },

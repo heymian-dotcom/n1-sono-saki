@@ -16,7 +16,7 @@ import { boot, canSync, grab, linked } from './sync.js';
 import { material } from './material.js';
 import { shadowActs } from './shadow.js';
 import { evidenceActs } from './evidence.js';
-import { bootCloud, canCloud, grabServer, onCloud } from './cloud.js';
+import { bootKey, canCloud, grabKey, onCloud } from './key.js';
 import { live, load } from './live.js';
 
 const VIEWS = { today, review, practice, quiz, compare, read, article, listen, write, talk: conv, story, words, log, prefs, material };
@@ -31,7 +31,7 @@ function paintView() {
   view.mount?.(); counts(); mark(); if (had && document.activeElement === document.body) $('#main').focus({ preventScroll: true });
 }
 async function route() {
-  const scanned = grab() || grabServer() || pending; pending = false;
+  const scanned = grab() || grabKey() || pending; pending = false;
   const [n, arg] = parse(), v = VIEWS[n], t = ++turn;
   if (view && view !== v) { view.leave?.(); hush(); }
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -77,14 +77,14 @@ let day = dayOf(); document.addEventListener('visibilitychange', () => { if (!do
 const use = n => { try { return window.claude?.use ? Promise.resolve(window.claude.use(n)).catch(() => null) : Promise.resolve(null); } catch { return Promise.resolve(null); } };
 async function start(kept) {
   $('#sync').addEventListener('click', () => { if (name === 'prefs') scrollTo(0, 0); }); $('#sheet').addEventListener('close', () => hush());
-  pending = grab() || grabServer(); // 趁词库还没下载，先把地址栏里的连接码收起来
+  pending = grab() || grabKey(); // 趁词库还没下载，先把地址栏里的连接码收起来
   document.body.classList.toggle('cloud', canCloud);
   let s = kept && kept.drafts ? kept : null; try { s ||= JSON.parse(sessionStorage.getItem('n1-live') || 'null'); } catch { /* 没有就从头来 */ }
   Object.assign(live, structuredClone(s || {})); live.drafts ||= {};
-  loadLocal(); bootCloud(); onCloud(paint);
+  loadLocal(); onCloud(paint); const ready = Promise.race([bootKey(), new Promise(r => setTimeout(r, 1500))]); // 个别浏览器打开存储会卡住，不能一直等
   try { setCards(await load('cards.json', n => { const p = $('#boot'); if (p) p.textContent = `正在打开词库，已收到 ${Math.round(n / 1024)} KB`; })); }
   catch (e) { console.error(e); put($('#main'), html`<div class="band"><h1>词库没有加载出来</h1><p>检查一下网络，再刷新页面。</p></div>`); return; }
-  addEventListener('hashchange', route); if (!boot()) connect(use); initVoice(use); initAI(use); initPrefs(use); paint(); // 先连上云端，某一页出错也不影响同步
+  await ready; addEventListener('hashchange', route); if (!boot()) connect(use); initVoice(use); initAI(use); initPrefs(use); paint(); // 先连上云端，某一页出错也不影响同步
   await route();
 }
 const keep = () => { try { sessionStorage.setItem('n1-live', JSON.stringify(live)); } catch { /* 存不下就算了 */ } };
