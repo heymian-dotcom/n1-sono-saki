@@ -1,0 +1,8 @@
+jamdict
+jamdict-data
+fugashi
+unidic-lite
+pyopenjtalk-plus
+onnxruntime
+lameenc
+numpy

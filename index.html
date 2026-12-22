@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>N1 之后</title>
+<meta name="claude:search" content="给已过 JLPT N1 的中文母语者用的日语学习应用。每天用间隔重复（FSRS，类似 Anki）复习词汇和语法，做类义语、搭配、敬语选择题，读竖排文章并写要約，听写和听对话，写作和角色扮演由 Claude 批改。首页是朱红色大字的每日一词，日语用明朝体。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<claude-header class="bar">
+  <a class="brand" href="#today">N1 之后</a>
+  <nav aria-label="主导航">
+    <a href="#today" data-nav="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14v15H5zM5 9h14M9 3v3M15 3v3"/></svg><span>今天</span></a>
+    <a href="#review" data-nav="review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h11v12H4zM8 7V4.5h12v12h-4.5"/></svg><span>复习</span></a>
+    <a href="#practice" data-nav="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5zM13.5 7l3.5 3.5"/></svg><span>练习</span></a>
+    <a href="#words" data-nav="words"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h12.5a1.5 1.5 0 0 1 1.5 1.5v13.5H6.5A1.5 1.5 0 0 1 5 18zM5 18a1.5 1.5 0 0 1 1.5-1.5H19M9 8.5h6"/></svg><span>词库</span></a>
+    <a href="#log" data-nav="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5h16M6.5 19.5v-6M12 19.5v-14M17.5 19.5v-9"/></svg><span>记录</span></a>
+  </nav>
+  <span id="sync" class="sync" role="status"></span>
+  <a class="gear" href="#prefs" data-nav="prefs">设置</a>
+</claude-header>
+<main id="main" tabindex="-1"><div class="band"><h1>N1 之后</h1><p id="boot" class="think">正在打开词库</p></div></main>
+<dialog id="sheet" aria-label="详情"></dialog>
+<div id="toast" role="status" hidden></div>
+<div id="live" class="sr" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
