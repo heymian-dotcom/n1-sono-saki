@@ -1,7 +1,8 @@
 import { store } from './store.js';
-import { hash } from './dom.js';
+import { hash, toast } from './dom.js';
 import { load } from './live.js';
-// 朗读。三种声音：Claude 的声音、系统自带的日语语音、内置录音（离线合成，只覆盖自带的内容）
+// 朗读。三种声音：内置录音（离线合成，读音逐句校对过，只覆盖自带的内容）、Claude 的声音、系统自带的日语语音。
+// 默认先用内置录音：手机的系统语音会跟着静音开关没声，还常常不报错
 let T = null, langs = null, owned = false, cur = null, dic = null, tried = false, pack = null, names = [];
 const subs = new Set();
 export const onVoice = f => { subs.add(f); return () => subs.delete(f); };
@@ -13,7 +14,7 @@ const loadSys = () => { try { sys = synth.getVoices().filter(v => /^ja/i.test(v.
 
 export async function initVoice(use) {
   if (synth) { loadSys(); synth.addEventListener?.('voiceschanged', loadSys); }
-  load('audio.json').then(l => { names = l.files; pack = new Map(l.clips.map(x => [x[0], x])); paint(); }).catch(() => {});
+  index(); for (const ev of ['online', 'focus']) addEventListener(ev, index);
   T = await use('tts');
   if (T) {
     langs = await T.languages?.().catch(() => null) ?? null;
@@ -27,6 +28,8 @@ export async function initVoice(use) {
   tried = true; paint();
   dic = await use('dictation'); paint();
 }
+/** 录音的目录。没取到就等联网或回到页面时再取 */
+const index = () => pack || load('audio.json').then(l => { names = l.files; pack = new Map(l.clips.map(x => [x[0], x])); paint(); }).catch(() => {});
 const deny = () => { denied = true; T = null; paint(); };
 export const voiceOff = () => denied && !voices().length;
 const ja = () => !langs || langs.includes('ja');
@@ -34,7 +37,7 @@ const ja = () => !langs || langs.includes('ja');
 export function voices() {
   const have = { claude: !!T, system: sys.length > 0, pack: !!pack };
   if (denied) return ['system', 'pack'].includes(store.prefs.voice) && have[store.prefs.voice] ? [store.prefs.voice] : [];
-  const auto = T && ja() && !owned ? ['claude', 'system', 'pack'] : ['system', 'pack', 'claude'];
+  const auto = T && ja() && !owned ? ['pack', 'claude', 'system'] : ['pack', 'system', 'claude'];
   return [store.prefs.voice, ...auto].filter((v, i, a) => have[v] && a.indexOf(v) === i);
 }
 export const canSpeak = () => voices().length > 0;
@@ -42,58 +45,97 @@ export const voiceInfo = () => ({ claude: !!T, system: sys.map(v => v.name), pac
 export function paint() { document.body?.classList.toggle('has-voice', canSpeak()); document.body?.classList.toggle('has-mic', !!dic); emit({}); }
 
 const clean = s => s.replace(/[{}〜~]/g, '');
-const key = l => hash(l.text + (l.who ? '#1' : ''));
+/** 录音按文字查；同一个写法有几种读音的词（精读里点的），按「字|读音」查 */
+const key = l => { const k = l.alt && hash(l.text + '|' + l.alt); return k && pack.has(k) ? k : hash(l.text + (l.who ? '#1' : '')); };
 /** 只剩内置录音时，没有录音的句子不显示喇叭 */
-export const covered = text => { const v = voices(); return v.length > 0 && (v[0] !== 'pack' || v.length > 1 || pack.has(key({ text: clean(text) }))); };
+export const covered = (text, alt) => { const v = voices(); return v.length > 0 && (v[0] !== 'pack' || v.length > 1 || pack.has(key({ text: clean(text), alt }))); };
 
 /** 朗读一句，或 [{j, who}] 多人对话；resolve 表示读完，reject 表示中断。alt：给合成语音用的假名读法 */
 export async function say(what, { id = 'x', rate, alt } = {}) {
-  const lines = (Array.isArray(what) ? what : [{ j: what }]).map(l => ({ text: clean(l.j), who: l.who || 0 }));
-  rate ??= store.prefs.rate; hush(true); if (!lines.length) return;
-  const me = cur = { id }; emit({ id, state: 'starting' });
+  const lines = (Array.isArray(what) ? what : [{ j: what }]).map(l => ({ text: clean(l.j), who: l.who || 0, alt }));
+  hush(true); if (!lines.length) return;
+  const me = cur = { id, rate }; emit({ id, state: 'starting' }); unlock();
+  if (!pack) await Promise.race([index(), new Promise(r => setTimeout(r, 1500))]); if (cur !== me) throw { code: 'stopped' };
   const todo = voices().filter(v => v !== 'pack' || lines.every(l => pack.has(key(l))));
-  if (todo.includes('pack')) unlock();
   let err = { code: 'unavailable' };
   try {
     for (const by of todo) {
       me.by = by;
-      try { await ENGINE[by](by === 'pack' ? lines : alt ? [{ text: alt, who: 0 }] : lines, me, rate); return; }
+      if (by === 'system') tellMute();
+      try { await ENGINE[by](by === 'pack' ? lines : alt ? [{ text: alt, who: 0 }] : lines, me, () => me.rate ?? store.prefs.rate); return; }
       catch (e) { err = e; if (e?.code === 'not_granted') deny(); if (cur !== me || !['unavailable', 'upstream_error', 'rate_limited', 'synthesis-failed', 'voice-unavailable', 'language-unavailable', 'network'].includes(e?.code)) throw e; }
     }
     throw err;
   } finally { if (cur === me) { cur = null; emit({ id: null }); } }
 }
 const ENGINE = {
-  claude: (lines, me, rate) => T.speak(lines.map(l => ({ text: l.text, voice: l.who ? 'glassy' : 'buttery', language: 'ja', rate, gapBeforeMs: 260 }))),
+  claude: (lines, me, rate) => T.speak(lines.map(l => ({ text: l.text, voice: l.who ? 'glassy' : 'buttery', language: 'ja', rate: rate(), gapBeforeMs: 260 }))),
   async system(lines, me, rate) {
     for (const [i, l] of lines.entries()) {
       if (cur !== me) throw { code: 'stopped' };
       emit({ id: me.id, state: 'speaking', line: i });
+      let wait;
       await new Promise((ok, no) => {
-        const u = me.u = new SpeechSynthesisUtterance(l.text); u.lang = 'ja-JP'; u.rate = rate;
+        const u = me.u = new SpeechSynthesisUtterance(l.text); u.lang = 'ja-JP'; u.rate = rate();
         u.voice = sys[l.who && sys.length > 1 ? 1 : 0]; if (l.who && sys.length < 2) u.pitch = 0.75;
-        u.onend = ok; u.onerror = e => no({ code: e.error }); synth.speak(u);
-      });
+        u.onstart = () => clearTimeout(wait); u.onend = ok; u.onerror = e => no({ code: e.error }); synth.resume(); synth.speak(u);
+        wait = setTimeout(() => { if (cur === me) { synth.cancel(); no({ code: 'unavailable' }); } else no({ code: 'stopped' }); }, 4000); // 有的浏览器既不出声也不报错
+      }).finally(() => clearTimeout(wait));
     }
   },
   async pack(lines, me, rate) {
     for (const [i, l] of lines.entries()) {
-      const [, file, at, len] = pack.get(key(l)), buf = await clipFile(file);
+      const buf = await clip(pack.get(key(l)));
       if (cur !== me) throw { code: 'stopped' };
       emit({ id: me.id, state: 'speaking', line: i });
-      const url = URL.createObjectURL(new Blob([buf.slice(at, at + len)], { type: 'audio/mpeg' }));
-      await new Promise((ok, no) => { me.stop = () => no({ code: 'stopped' }); player.onended = ok; player.onerror = () => no({ code: 'unavailable' }); player.src = url; player.playbackRate = rate; player.play().catch(e => no({ code: e.name === 'AbortError' ? 'stopped' : 'unavailable' })); }).finally(() => URL.revokeObjectURL(url));
+      const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
+      let wait;
+      await new Promise((ok, no) => {
+        const bad = () => no({ code: cur === me ? 'unavailable' : 'stopped' }), play = again => player.play().then(() => {
+          clearTimeout(wait); player.onpause = () => { if (player.paused && !player.ended && cur === me) no({ code: 'stopped' }); }; // 来电、摘耳机、锁屏上按了暂停：收尾，让按钮复原
+        }, e => { if (again && e.name === 'AbortError' && cur === me) play(); else bad(); });
+        me.stop = () => no({ code: 'stopped' }); player.onended = ok; player.onerror = bad; player.onpause = null; player.src = url; player.playbackRate = rate(); wait = setTimeout(bad, 8000); play(true);
+      }).finally(() => { clearTimeout(wait); URL.revokeObjectURL(url); });
       if (i < lines.length - 1) await new Promise(r => setTimeout(r, 260));
     }
   },
 };
-// 手机浏览器只允许在点击当下开始播放：先放一段空白，把播放器「解锁」，等录音取回来再换上
-let player = null;
-function unlock() { player ||= new Audio(); player.onended = player.onerror = null; player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; player.play().catch(() => {}); }
-const files = new Map();
-function clipFile(n) {
-  if (!files.has(n)) { files.set(n, fetch('audio/' + names[n]).then(r => { if (!r.ok) throw { code: 'unavailable' }; return r.arrayBuffer(); }).catch(() => { files.delete(n); throw { code: 'unavailable' }; })); if (files.size > 6) files.delete(files.keys().next().value); }
-  return files.get(n);
+// 手机浏览器只允许在点击当下开始播放：先放一小段无声的录音，把播放器「解锁」，等录音取回来再换上
+let player = null, quietUrl = '';
+function unlock() {
+  player ||= new Audio(); player.onended = player.onerror = player.onpause = null;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* 旧系统没有这一项 */ } // iPhone 侧面开了静音也照样出声
+  player.src = quietUrl ||= URL.createObjectURL(silence()); player.play().catch(() => {});
+  if (IOS && synth && !unlock.done) { unlock.done = true; try { synth.speak(new SpeechSynthesisUtterance('')); } catch { /* 忽略 */ } } // 系统语音也要在点击当下先叫一次，之后才肯出声
+}
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+/** iPhone 的系统语音跟着静音开关走，没声时程序察觉不到，先说一声 */
+function tellMute() { if (!IOS || tellMute.done) return; tellMute.done = true; toast('这句用的是系统语音。没有声音的话，请打开 iPhone 侧面的响铃开关'); }
+/** 播放中改语速，立刻生效 */
+export function pace() { if (cur?.by === 'pack' && cur.rate == null && player) player.playbackRate = store.prefs.rate; }
+/** 0.05 秒的无声 WAV */
+function silence() {
+  const n = 800, v = new DataView(new ArrayBuffer(44 + n)), t = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  t(0, 'RIFF'); v.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); t(36, 'data'); v.setUint32(40, n, true);
+  return new Blob([v], { type: 'audio/wav' });
+}
+/** 只取这一句（约 20 KB）；服务器不支持取一段时才下载整个文件 */
+const clips = new Map(), files = new Map();
+const keep = (m, k, p, max) => { m.set(k, p); p.catch(() => m.delete(k)); if (m.size > max) m.delete(m.keys().next().value); return p; };
+/** 信号差时请求可能一直挂着：过了时限就放弃，换一种声音或给出提示 */
+async function grab(n, ms, headers) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch('audio/' + names[n], { headers, signal: c.signal }); if (!r.ok) throw 0; return [r.status, await r.arrayBuffer()]; } finally { clearTimeout(t); }
+}
+function clip([k, n, at, len]) {
+  if (files.has(n)) return files.get(n).then(b => b.slice(at, at + len));
+  return clips.get(k) || keep(clips, k, (async () => {
+    let r = await grab(n, 7000, { Range: `bytes=${at}-${at + len - 1}` }).catch(e => { if (e?.name === 'AbortError') throw { code: 'unavailable' }; return null; });
+    if (r?.[0] === 206 && r[1].byteLength === len) return r[1];
+    if (r?.[0] !== 200) r = await grab(n, 20000).catch(() => { throw { code: 'unavailable' }; });
+    return (await keep(files, n, Promise.resolve(r[1]), 6)).slice(at, at + len);
+  })(), 80);
 }
 export function hush(quiet) {
   const c = cur; cur = null; if (!c) return;

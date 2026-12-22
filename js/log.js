@@ -35,7 +35,7 @@ export const log = {
       const n = store.notes[id], d = $('#sheet'); if (!n) return; d.dataset.note = id;
       put(d, html`<div class="sheet-in"><button class="x" data-act="close" aria-label="关闭">×</button><h2>${n.t}</h2><p class="note">${new Date(n.at).toLocaleString('zh-CN')}</p>
         ${n.kind === 'talk' ? html`<ol class="turns">${n.turns.map(t => html`<li class="${t.me ? 'me' : ''}" lang="ja">${t.j}</li>`)}</ol>${n.f ? html`<p class="lead2">${talk(n.f.sum)}</p>${reasons(n.f.edits || [])}` : html`<p class="note">这段对话没有复盘。</p>`}`
-          : html`${n.kind === 'read' ? html`<p>答对 ${n.ok}/${n.n}${n.cpm ? `，每分钟 ${n.cpm} 字` : ''}</p>` : ''}${n.f ? feedback(n.text || n.gist, n.f) : html`<p lang="ja" class="better">${n.text || n.gist || ''}</p>`}`}
+          : html`${n.kind === 'read' ? html`<p>答对 ${n.ok}/${n.n}${n.cpm ? `，每分钟 ${n.cpm} 字` : ''}</p>` : ''}${n.f ? feedback(n.text || n.gist || '', n.f) : html`<p lang="ja" class="better">${n.text || n.gist || ''}</p>`}`}
         <footer class="foot"><button class="btn line warn" data-act="delNote">删除这条</button></footer></div>`); if (!d.open) d.showModal(); d.scrollTop = 0;
     },
   },

@@ -27,6 +27,15 @@ def items():
         if x['type']=='t': out.append(('ot',plain(x['open']),0,None))
     for i,x in enumerate(ld('read.json')):
         for p in x['p']: out.append((f'r{i//2}',plain(''.join(t if isinstance(t,str) else t[0] for t in p)),0,('p',p)))
+    for i,q in enumerate(ld('quiz.json')): out.append((f'q{i//20}',plain(q['s'].replace('＿＿',q['o'][q['a']])),0,None))
+    # 精読で触れる語：同じ字でも読みが違うので「字|読み」で引く
+    cards={}; n=0
+    for c in ld('cards.json'): cards.setdefault(c['w'],c['r'])
+    for x in ld('read.json'):
+        gl={w['w']:w['r'] for w in x['words']}
+        for t in [t for p in x['p'] for t in p if not isinstance(t,str)]:
+            b=t[2] if len(t)>2 else t[0]; r=gl.get(b) or gl.get(t[0]) or cards.get(b) or (t[3] if len(t)>3 else t[1])
+            out.append((f'k{n//600}',b+'|'+r,0,('w',b,r))); n+=1
     k=0
     for x in ld('listen.json'):
         if x['type']=='d': out.append((f'l{k//30}',plain(x['j']),0,None)); k+=1
@@ -71,7 +80,7 @@ def say(text,src):
     if text in SAY: return SAY[text]
     if not src or src[0]=='p': return text
     want=long(src[2])
-    if src[0]=='w': cand=[text,src[2],kata(src[2])]; ok=lambda c:long(g2p(c))==want
+    if src[0]=='w': cand=[src[1],src[2],kata(src[2])]; ok=lambda c:long(g2p(c))==want
     else: cand=[text]+[plain(re.sub(r'\{.+?\}',f(src[2]),src[1])) for f in (str,kata)]; ok=lambda c:want in long(g2p(c))
     for c in cand:
         if ok(c): return c

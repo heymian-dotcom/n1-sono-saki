@@ -12,7 +12,7 @@ export const DEFAULTS = {
   newPerDay: 12, cap: 150, keep: 0.9, level: 'mix', input: 'type', def: 'zh', auto: false, voice: 'auto', rate: 1,
   furi: false, vert: false, decks: { wago: 2, kango: 2, katakana: 1, kanyou: 2, yoji: 1, keiyou: 2, onoma: 1, doukei: 2, nandoku: 1, bunpou: 2, own: 3 }, u: 0, wipeAt: 0,
 };
-export const store = { prefs: structuredClone(DEFAULTS), cards: {}, log: {}, own: {}, notes: {}, pend: { own: {}, notes: {} }, base: {}, who: '', dev: uid(), sync: 'wait', why: '', lsBad: false };
+export const store = { prefs: structuredClone(DEFAULTS), cards: {}, log: {}, own: {}, notes: {}, pend: { own: {}, notes: {} }, gone: { own: {}, notes: {} }, seen: {}, base: {}, who: '', dev: uid(), sync: 'wait', why: '', lsBad: false };
 const LISTS = ['own', 'notes'];
 
 const subs = new Set();
@@ -44,10 +44,13 @@ function absorb(v) {
   for (const [id, a] of Object.entries(v.cards || {})) hit = takeCard(id, a) || hit;
   for (const [day, devs] of Object.entries(v.log || {})) for (const [dev, x] of Object.entries(devs)) hit = takeLog(day, dev, x) || hit;
   for (const [id, u] of Object.entries(v.base || {})) if (!live) store.base[id] ??= u;
+  for (const [id, u] of Object.entries(v.seen || {})) if (u > (store.seen[id] ?? -1)) store.seen[id] = u;
+  for (const l of LISTS) for (const [id, t] of Object.entries(v.gone?.[l] || {})) if (t > (store.gone[l][id] || 0)) store.gone[l][id] = t;
   for (const l of LISTS) {
     const box = store[l], pend = store.pend[l], theirs = v[l] || {}, tp = v.pend?.[l] || {};
     for (const [id, x] of Object.entries(theirs)) if (pend[id] !== 'del' && !acked.has(l + id + 'del') && (x.u || 0) > (box[id]?.u || 0) && (!live || tp[id])) { box[id] = x; if (tp[id]) pend[id] = tp[id]; hit = true; }
     for (const [id, what] of Object.entries(tp)) if (what === 'del' && pend[id] !== 'set' && !acked.has(l + id + 'del')) { if (box[id]) { delete box[id]; hit = true; } pend[id] = 'del'; }
+    for (const [id, t] of Object.entries(store.gone[l])) if (box[id] && (box[id].u || 0) <= t) { delete box[id]; pend[id] = 'del'; hit = true; }
   }
   return hit;
 }
@@ -57,13 +60,13 @@ let loaded = false, lsTimer;
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 export function saveLocal(now) {
   if (!loaded) return; clearTimeout(lsTimer);
-  const go = () => {
-    const v = read(KEY); if (v && (v.who || '') === store.who) absorb(v);
-    const { prefs, cards, log, own, notes, pend, base, who } = store;
-    try { localStorage.setItem(KEY, JSON.stringify({ prefs, cards, log, own, notes, pend, base, who })); store.lsBad = false; }
-    catch { if (!store.lsBad) { store.lsBad = true; emit('sync'); } }
-  };
+  const go = () => { const v = read(KEY); if (v && (v.who || '') === store.who) absorb(v); write(); };
   now ? go() : lsTimer = setTimeout(go, 400);
+}
+function write() {
+  const { prefs, cards, log, own, notes, pend, gone, seen, base, who } = store;
+  try { localStorage.setItem(KEY, JSON.stringify({ prefs, cards, log, own, notes, pend, gone, seen, base, who })); store.lsBad = false; }
+  catch { if (!store.lsBad) { store.lsBad = true; emit('sync'); } }
 }
 export function loadLocal() {
   const v = read(KEY); if (v) { store.who = v.who || ''; absorb(v); }
@@ -75,7 +78,7 @@ addEventListener('storage', e => { if (e.key !== KEY || !loaded || !e.newValue) 
 function signIn(id) {
   if (store.who && store.who !== id) {
     saveLocal(true); try { localStorage.setItem(KEY + '.' + store.who, localStorage.getItem(KEY)); localStorage.removeItem(KEY); } catch { /* 忽略 */ }
-    Object.assign(store, { prefs: structuredClone(DEFAULTS), cards: {}, log: {}, own: {}, notes: {}, pend: { own: {}, notes: {} }, base: {}, dev: uid() }); takePrefs.at = 0;
+    Object.assign(store, { prefs: structuredClone(DEFAULTS), cards: {}, log: {}, own: {}, notes: {}, pend: { own: {}, notes: {} }, gone: { own: {}, notes: {} }, seen: {}, base: {}, dev: uid() }); takePrefs.at = 0;
     const v = read(KEY + '.' + id); if (v) absorb(v); emit('data');
   }
   store.who = id; saveLocal();
@@ -89,7 +92,7 @@ let remote = new Set(), early = {};
 const dirty = new Map(), busy = new Set(), again = new Set();
 const shard = id => 'srs-' + hash(id) % 16;
 const month = day => 'log-' + day.slice(0, 7);
-const setSync = (s, why = '') => { if (store.sync !== s || store.why !== why) { store.sync = s; store.why = why; emit('sync'); } };
+export const setSync = (s, why = '') => { if (store.sync !== s || store.why !== why) { store.sync = s; store.why = why; emit('sync'); } };
 const waitingItems = () => LISTS.some(l => Object.values(store.pend[l]).some(w => w !== 'big'));
 const settle = () => { if (live && !dead) setSync(dirty.size || busy.size || waitingItems() ? 'busy' : 'ok'); };
 
@@ -147,7 +150,7 @@ function onList(list, s) {
 
 function mark(doc, key) { if (!dirty.has(doc)) dirty.set(doc, new Set()); dirty.get(doc).add(key); }
 let flushTimer;
-function flushSoon(ms = 1200) { if (!live) return; settle(); clearTimeout(flushTimer); flushTimer = setTimeout(() => [...dirty.keys()].forEach(flush), ms); }
+function flushSoon(ms = 1200) { wrote(); if (!live) return; settle(); clearTimeout(flushTimer); flushTimer = setTimeout(() => [...dirty.keys()].forEach(flush), ms); }
 export function flushNow() { saveLocal(true); if (live) { [...dirty.keys()].forEach(flush); pushPend(); } }
 
 /** keys 为空时写出整份文档 */
@@ -184,11 +187,11 @@ function failed(e) {
 
 // —— 自建词卡、写作记录：一条一个文档，排队一条条传 ——
 const MAX = 240000;
-function put(list, id, v) { store[list][id] = { ...v, u: Date.now() }; store.pend[list][id] = new Blob([JSON.stringify(v)]).size > MAX ? 'big' : 'set'; acked.delete(list + id + 'del'); return store.pend[list][id] !== 'big'; }
+function put(list, id, v) { store[list][id] = { ...v, u: Math.max(Date.now(), (store[list][id]?.u || 0) + 1, (store.gone[list][id] || 0) + 1) }; store.pend[list][id] = new Blob([JSON.stringify(v)]).size > MAX ? 'big' : 'set'; acked.delete(list + id + 'del'); return store.pend[list][id] !== 'big'; }
 /** 返回 false 表示太长，只留在本机 */
-export function saveItem(list, id, v) { const ok = put(list, id, v); saveLocal(); pushPend(); emit('data'); return ok; }
-export function saveItems(list, all) { for (const [id, v] of all) put(list, id, v); saveLocal(); pushPend(); emit('data'); }
-export function dropItem(list, id) { delete store[list][id]; store.pend[list][id] = 'del'; saveLocal(); pushPend(); emit('data'); }
+export function saveItem(list, id, v) { const ok = put(list, id, v); saveLocal(); pushPend(); wrote(); emit('data'); return ok; }
+export function saveItems(list, all) { for (const [id, v] of all) put(list, id, v); saveLocal(); pushPend(); wrote(); emit('data'); }
+export function dropItem(list, id) { store.gone[list][id] = Math.max(Date.now(), (store[list][id]?.u || 0) + 1); delete store[list][id]; store.pend[list][id] = 'del'; saveLocal(); pushPend(); wrote(); emit('data'); }
 let pushing = false;
 async function pushPend() {
   if (pushing || !live) return; pushing = true;
@@ -203,14 +206,93 @@ async function pushPend() {
   } finally { pushing = false; if (Date.now() >= retryAt) settle(); }
 }
 
+// —— 整份交换：网页版的 GitHub 同步用（见 sync.js）——
+let wrote = () => {};
+/** 本机每次有改动时通知 */
+export const onWrite = f => { wrote = f; };
+export const copy = () => { const { prefs, cards, log, own, notes, gone } = store; return structuredClone({ prefs: { ...prefs, voice: 'auto' }, cards, log, own, notes, gone }); }; // 用哪种声音各台设备自己定，不同步
+/** t 之后的改动 */
+export function recent(t) {
+  const c = copy(), f = (o, ok) => Object.fromEntries(Object.entries(o).filter(([k, x]) => ok(x, k))), later = x => (x.u || 0) >= t;
+  return { prefs: c.prefs, cards: f(c.cards, (a, id) => a[7] > (store.seen[id] ?? -1)), own: f(c.own, later), notes: f(c.notes, later),
+    log: Object.fromEntries(Object.entries(c.log).map(([day, devs]) => [day, f(devs, x => (x.v || 0) >= t)]).filter(([, devs]) => Object.keys(devs).length)), gone: { own: f(c.gone.own, x => x >= t), notes: f(c.gone.notes, x => x >= t) } };
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** 刚接上一份记录（all 是里面已有的内容）。谁都不该因为接上而丢进度：
+ *  本机以前清空过，不传给别人；对方以前清空过，也不作废本机的进度。设置以对方为准，对方没动过的项目才用本机的 */
+export function joining(all) {
+  const wipe = Math.max(0, ...all.map(v => v.prefs.wipeAt || 0)), p = all.map(v => v.prefs).filter(x => x.u).sort((a, b) => b.u - a.u)[0], m = store.prefs;
+  for (const a of Object.values(store.cards)) if (a[7] <= wipe) a[7] = wipe + 1;
+  const pick = (c, mine, d) => Object.fromEntries(Object.keys(d).map(k => [k, same(c[k] ?? d[k], d[k]) ? mine[k] : c[k]]));
+  if (p) store.prefs = mergePrefs({ ...pick(p, m, DEFAULTS), decks: pick(p.decks || {}, m.decks, DEFAULTS.decks), voice: m.voice, u: Math.max(Date.now(), p.u + 1) });
+  store.prefs.wipeAt = takePrefs.at = 0; store.seen = {}; write();
+}
+/** 另一个标签页刚接上或断开：清空的时刻以存档里的为准 */
+export function rejoin() { const v = read(KEY); store.prefs.wipeAt = takePrefs.at = v?.prefs?.wipeAt || 0; if (v) { store.seen = v.seen || {}; absorb(v); } emit('data'); }
+
+// 别处来的内容先过一遍：形状不对的丢掉，时间在明天以后的不认，免得一处坏数据弄坏整个页面
+const bag = x => !!x && typeof x === 'object' && !Array.isArray(x), num = n => typeof n === 'number' && Number.isFinite(n), when = n => num(n) && n >= 0 && n < Date.now() + 86400000;
+const each = (x, f) => { const o = {}; if (bag(x)) for (const [k, v] of Object.entries(x)) if (!(k in Object.prototype) && k.length < 100) { const y = f(v, k); if (y !== undefined) o[k] = y; } return o; };
+const str = s => typeof s === 'string' ? s : '', list = (a, f) => Array.isArray(a) ? a.map(f).filter(x => x !== undefined) : [];
+const texts = a => list(a, s => typeof s === 'string' ? s : undefined), rows = (a, blank = {}) => list(a, x => bag(x) ? { ...blank, ...each(x, v => typeof v === 'object' ? undefined : String(v)) } : undefined);
+const kept = (x, o) => Object.fromEntries(Object.entries(o).filter(([k]) => k in x)); // 原来没有的栏位不添
+const EDIT = { from: '', to: '', kind: '', type: '', why: '' }, WORD = { w: '', r: '', zh: '' };
+export function tidy(v) {
+  const stamp = x => bag(x) && when(x.u || 0);
+  const p = each(v.prefs, (x, k) => k in DEFAULTS && k !== 'decks' && typeof x === typeof DEFAULTS[k] ? x : undefined);
+  for (const k of ['u', 'wipeAt']) if (!when(p[k])) p[k] = 0;
+  return {
+    prefs: { ...p, decks: each(v.prefs?.decks, (x, k) => k in DEFAULTS.decks && num(x) ? x : undefined) },
+    cards: each(v.cards, a => Array.isArray(a) && a.length === 8 && a.every(num) && when(a[7]) ? a : undefined),
+    log: each(v.log, (devs, day) => /^\d{4}-\d\d-\d\d$/.test(day) && bag(devs) ? each(devs, x => bag(x) && when(x.v || 0) ? each(x, y => num(y) ? y : bag(y) ? each(y, a => Array.isArray(a) && a.every(num) ? a : undefined) : undefined) : undefined) : undefined),
+    own: each(v.own, x => stamp(x) && str(x.w) ? { ...each(x, y => typeof y === 'object' ? undefined : y), ...kept(x, { ...Object.fromEntries(['w', 'r', 'pos', 'zh', 'ja', 'nu', 'src'].map(k => [k, str(x[k])])), col: texts(x.col), syn: texts(x.syn), ex: rows(x.ex).filter(e => str(e.j)) }) } : undefined),
+    notes: each(v.notes, x => stamp(x) && ['write', 'read', 'talk'].includes(x.kind) ? { ...each(x, y => typeof y === 'object' ? undefined : y), t: str(x.t), ...(x.kind !== 'talk' && { [x.kind === 'read' ? 'gist' : 'text']: str(x[x.kind === 'read' ? 'gist' : 'text']) }), at: num(x.at) ? x.at : 0, ...(x.kind === 'talk' && { turns: list(x.turns, t => bag(t) ? { j: str(t.j), ...(t.me && { me: true }) } : undefined) }), f: bag(x.f) ? { ...each(x.f, y => typeof y === 'object' ? undefined : String(y)), edits: rows(x.f.edits, EDIT), learn: rows(x.f.learn, WORD), ...(x.f.lines && { lines: rows(x.f.lines) }) } : null } : undefined),
+    gone: Object.fromEntries(LISTS.map(l => [l, each(v.gone?.[l], t => when(t) ? t : undefined)])),
+  };
+}
+const seeCard = (id, u) => { if (u > (store.seen[id] ?? -1)) store.seen[id] = u; };
+/** 上传成功：记下这些卡别处已经看得到的版本 */
+export function shared(v) { for (const [id, a] of Object.entries(v.cards)) seeCard(id, a[7]); saveLocal(); }
+/** a 是否排在 b 后面。时间相同也要分出先后，否则两台设备会各持一份 */
+const after = (a, b) => a[7] !== b[7] ? a[7] > b[7] : a[5] !== b[5] ? a[5] > b[5] : String(a) > String(b);
+/** 合并各台设备的整份记录；返回本机是否有它们都没有的内容。合并与先后次序无关，各台设备最后会一致 */
+export function merge(all) {
+  let hit = false; const best = {}, { voice } = store.prefs;
+  for (const v of all) hit = takePrefs(v.prefs) || hit;
+  store.prefs.voice = voice;
+  for (const v of all) for (const [id, a] of Object.entries(v.cards || {})) if (Array.isArray(a) && a.length >= 8 && a[7] >= store.prefs.wipeAt && (!best[id] || after(a, best[id]))) best[id] = a;
+  for (const [id, a] of Object.entries(best)) {
+    const m = store.cards[id], u = store.seen[id] ?? -1;
+    if (m && a[7] !== m[7] && a[7] > u && m[7] > u) { // 上次同步之后两边都动过。标了「已掌握」「搁置」的优先，否则取复习次数多的一方；时间推后一点，让它在各处都算新
+      const set = +(a[0] >= 8) - +(m[0] >= 8), w = (set || a[5] - m[5] || a[7] - m[7]) > 0 ? a : m;
+      if (w === a || a[7] > m[7]) { store.cards[id] = [...w.slice(0, 7), Math.max(a[7], m[7]) + 1]; hit = true; }
+    } else if (!m || after(a, m)) { store.cards[id] = [...a]; hit = true; }
+    seeCard(id, a[7]);
+  }
+  for (const v of all) {
+    for (const [day, devs] of Object.entries(v.log || {})) for (const [dev, x] of Object.entries(devs)) hit = takeLog(day, dev, x) || hit;
+    for (const l of LISTS) {
+      const box = store[l], gone = store.gone[l], pend = store.pend[l];
+      for (const [id, t] of Object.entries(v.gone?.[l] || {})) if (t > (gone[id] || 0)) { gone[id] = t; if (box[id] && (box[id].u || 0) <= t) { delete box[id]; pend[id] = 'del'; hit = true; } }
+      for (const [id, x] of Object.entries(v[l] || {})) if ((x.u || 0) > (gone[id] || 0) && (x.u || 0) > (box[id]?.u || 0)) { box[id] = structuredClone(x); pend[id] = 'set'; hit = true; }
+    }
+  }
+  if (hit) { saveLocal(); emit('data'); }
+  const has = (f, u) => all.some(v => (f(v) ?? -1) >= u);
+  return !has(v => v.prefs?.u, store.prefs.u || 0) || !has(v => v.prefs?.wipeAt, store.prefs.wipeAt || 0)
+    || Object.entries(store.cards).some(([id, a]) => !has(v => v.cards?.[id]?.[7], a[7]))
+    || Object.entries(store.log).some(([day, devs]) => Object.entries(devs).some(([dev, x]) => !has(v => v.log?.[day]?.[dev]?.v, x.v || 0)))
+    || LISTS.some(l => Object.entries(store[l]).some(([id, x]) => !has(v => v[l]?.[id]?.u, x.u || 0)) || Object.entries(store.gone[l]).some(([id, t]) => !has(v => v.gone?.[l]?.[id], t)));
+}
+
 // —— 写入口 ——
 export function setPrefs(p) {
   if (!live) early = { ...early, ...p, decks: { ...early.decks, ...p.decks } };
-  store.prefs = mergePrefs({ ...store.prefs, ...p, decks: { ...store.prefs.decks, ...p.decks }, u: Date.now() }); saveLocal(); mark('prefs', 'all'); flushSoon(); emit('prefs');
+  store.prefs = mergePrefs({ ...store.prefs, ...p, decks: { ...store.prefs.decks, ...p.decks }, u: Math.max(Date.now(), (store.prefs.u || 0) + 1) }); saveLocal(); mark('prefs', 'all'); flushSoon(); emit('prefs');
 }
 export function setCard(id, a) {
   if (!live) store.base[id] ??= store.cards[id]?.[7] ?? -1;
-  store.cards[id] = [...a.slice(0, 7), Math.max(Date.now(), (store.cards[id]?.[7] || 0) + 1)]; saveLocal(); mark(shard(id), id); flushSoon();
+  store.cards[id] = [...a.slice(0, 7), Math.max(Date.now(), (store.cards[id]?.[7] || 0) + 1, (store.prefs.wipeAt || 0) + 1)]; saveLocal(); mark(shard(id), id); flushSoon();
 }
 /** 今天的计数。o 例：{r:1,ok:1} 或 {q:{语法:[1,1]}}；sign=-1 用于撤销 */
 export function tally(o, sign = 1) {
@@ -280,7 +362,8 @@ export function importAll(text) {
 /** 清空复习进度（自建词卡和写作记录保留）。记下清空的时刻，别的设备上更早的进度也随之作废 */
 export function resetProgress() {
   const docs = new Set([...Object.keys(store.cards).map(shard), ...[...remote].filter(d => d.startsWith('srs-'))]);
-  store.cards = {}; store.base = {}; store.prefs = { ...store.prefs, wipeAt: Date.now(), u: Date.now() }; takePrefs.at = store.prefs.wipeAt;
+  const end = Math.max(Date.now(), ...Object.values(store.cards).map(a => a[7] + 1));
+  store.cards = {}; store.base = {}; store.prefs = { ...store.prefs, wipeAt: end, u: Math.max(end, (store.prefs.u || 0) + 1) }; takePrefs.at = store.prefs.wipeAt;
   mark('prefs', 'all'); docs.forEach(d => mark(d, '*')); saveLocal(true); flushSoon(0); emit('data');
 }
 

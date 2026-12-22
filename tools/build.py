@@ -117,6 +117,8 @@ def kana(s):
     return hira(''.join((w.feature.kana if w.feature.kana not in (None,'*') else w.surface) for w in tg(s)))
 FIX=json.load(open(f'{ROOT}/raw/yomi.json',encoding='utf-8')) if os.path.exists(f'{ROOT}/raw/yomi.json') else {}
 NANI=re.compile(r'^[かもをがに]')
+# 解析器が辞書形を取り違えた語（人が確かめたもの）
+LEMMA={('射','射る'):['射','しゃ'],('廃し','廃する'):['廃し','よし','廃す','よす'],('鮮な','鮮ない'):['鮮な','あざやかな','鮮','あざやか'],('解せ','解する'):['解せ','かいせ','解する','かいする']}
 def toks(p,title,words=()):
     res=[]; wr={w['w']:hira(w['r']) for w in words}
     fx=RUBY.get(p,[])+FIX.get(title,[]) # 原文のルビを優先して使う
@@ -124,7 +126,7 @@ def toks(p,title,words=()):
         s=w.surface; k=w.feature.kana
         if re.search(r'[一-龯々]',s) and k and k!='*':
             l=(w.feature.orthBase if w.feature.orthBase not in (None,'*') else w.feature.lemma) or s
-            l=re.sub(r'-.*$','',l); t=[s,hira(k)]+([l] if l!=s else [])
+            l=re.sub(r'-.*$','',l); t=[s,hira(k)]+([l,hira(k),hira(w.feature.kanaBase or '')] if l!=s else [])
             if s in wr: t[1]=wr[s]
             if s=='日本': t[1]='にほん'
             if s=='私': t[1]='わたし'
@@ -151,6 +153,13 @@ def toks(p,title,words=()):
             if acc==s: res[i:j]=[[s,r]+(res[i][2:] if j==i+1 and isinstance(res[i],list) else [])]
             elif isinstance(res[i],list) and res[i][0].startswith(s) and not re.search(r'[一-龯々]',res[i][0][len(s):]) and not res[i][1].startswith(hira(r)): res[i][1]=r+hira(res[i][0][len(s):]) # 送り仮名つきの語：語幹だけのルビを生かす
             i+=1
+    # [表層, 読み, 辞書形, 辞書形の読み]：ルビで読みを直した語は、辞書形の読みも同じ所を直す
+    for t in res:
+        if isinstance(t,list) and len(t)==5:
+            s,r,l,k,b=t; n=len(os.path.commonprefix([k,b]))
+            if r!=k: b=(r[:len(r)-len(k[n:])]+b[n:]) if r.endswith(k[n:]) else ''
+            t[2:]=[l,b] if b else [l]
+        if isinstance(t,list) and (t[0],t[2] if len(t)>2 else '') in LEMMA: t[:]=LEMMA[(t[0],t[2])]
     return res
 read=[]
 for o in rd('dokkai'):

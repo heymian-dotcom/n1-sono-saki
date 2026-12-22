@@ -3,7 +3,7 @@ import { store, state, setCard, setPrefs, tally } from './store.js';
 import { talk, sayBtn } from './words.js';
 import { diff, same, norm, kanaize } from './jp.js';
 import { qView, newOrder } from './quiz.js';
-import { say, hush, canSpeak, voiceOff, speaking, onVoice, mic } from './voice.js';
+import { say, hush, canSpeak, voiceOff, speaking, onVoice, mic, pace } from './voice.js';
 import { live, load } from './live.js';
 import { cite, citeAll } from './source.js';
 // 听：听写、跟读、对话听解
@@ -43,7 +43,7 @@ export const listen = {
   render: () => html`<div class="band"><header class="top2"><h1>听</h1><div class="row seg"><button data-act="tab" data-arg="d" aria-pressed="${String(L().tab === 'd')}">听写</button><button data-act="tab" data-arg="c" aria-pressed="${String(L().tab === 'c')}">对话听解</button></div></header>${L().tab === 'd' ? dView() : cView()}</div>`,
   leave: () => { hush(); mic.stop(); },
   acts: {
-    tab: t => { hush(); L().tab = t; listen.draw(); }, speed: r => { setPrefs({ rate: +r }); document.querySelectorAll('[data-act=speed]').forEach(b => b.setAttribute('aria-pressed', b.dataset.arg === r)); },
+    tab: t => { hush(); L().tab = t; listen.draw(); }, speed: r => { setPrefs({ rate: +r }); pace(); document.querySelectorAll('[data-act=speed]').forEach(b => b.setAttribute('aria-pressed', b.dataset.arg === r)); },
     play: () => speaking() === 'dict' ? hush() : say(D.find(x => x.id === L().id).j, { id: 'dict' }).catch(e => trouble(e)),
     playC() { const x = D.find(y => y.id === L().cid), sp = Object.keys(x.sp); speaking() === 'conv' ? hush() : say(x.lines.map(l => ({ j: l.j, who: sp.indexOf(l.s) })), { id: 'conv' }).catch(e => trouble(e)); },
     checkD() {

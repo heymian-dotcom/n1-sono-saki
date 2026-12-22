@@ -58,8 +58,8 @@ export const article = {
       article.draw(); ($('.speed') || $('#aq0'))?.scrollIntoView({ block: 'start' });
     },
     tok(arg, el) {
-      const [s, r, l] = arg.split('|'), a = cur(), base = l || s, w = a.words.find(x => x.w === base || x.w === s), c = findWord(base), p = $('#peek'); article.tok = { base, sent: around(el) };
-      p.hidden = false; put(p, html`<p><b lang="ja">${base}</b>　<span lang="ja" class="r">${w?.r || (c?.r) || (l && l !== s ? `${s}＝${r}` : r)}</span>${sayBtn(base)}<button class="x" data-act="unpeek" aria-label="关闭">×</button></p><p id="pkz">${w?.zh || c?.zh || ''}</p>
+      const [s, r, l, lr] = arg.split('|'), a = cur(), base = l || s, w = a.words.find(x => x.w === base || x.w === s), c = findWord(base), p = $('#peek'); article.tok = { base, sent: around(el) };
+      p.hidden = false; put(p, html`<p><b lang="ja">${base}</b>　<span lang="ja" class="r">${w?.r || (c?.r) || (l && l !== s ? `${s}＝${r}` : r)}</span>${sayBtn(base, w?.r || c?.r || lr || (l && l !== s ? '' : r))}<button class="x" data-act="unpeek" aria-label="关闭">×</button></p><p id="pkz">${w?.zh || c?.zh || ''}</p>
         <p class="row">${c ? html`<button class="lnk" data-act="open" data-arg="${c.id}">看词条</button>` : ''}<button class="lnk ai-only" data-act="here">在这句里是什么意思？</button></p>`);
     },
     unpeek: () => { $('#peek').hidden = true; },

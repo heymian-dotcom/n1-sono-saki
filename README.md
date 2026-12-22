@@ -12,7 +12,7 @@
 
 本地试用：在这个目录运行 `python3 -m http.server`，打开 http://localhost:8000 。
 
-放在普通网站上（包括 GitHub Pages）时，云端同步和 Claude 批改用不了，这两项只在 claude.ai 里有；其余功能照常，学习记录存在浏览器里，可以在设置里导出备份。
+放在普通网站上（包括 GitHub Pages）时，Claude 批改用不了，这一项只在 claude.ai 里有；其余功能照常。学习记录存在浏览器里；要在几台设备之间同步，在设置的「多设备同步」里接上自己的 GitHub 账号，记录会放进一个不公开列出的 gist（`js/sync.js`，每台设备只写自己的一份文件，读取时合并）。钥匙只存在使用者自己的浏览器里，不经过任何别的服务器。
 
 ## 例文从哪里来
 
@@ -25,4 +25,4 @@
 
 中文翻译、解说、设问与错误选项由 AI 撰写并核对。只有三处日语不是引文，是为练习编写的：敬语改写的原句与参考说法、对话练习的场景与常用句、作文的题目与提示。
 
-读音核对用 JMdict（EDRDG，CC BY-SA 4.0）；声调来自 Uros O. 的 Kanjium（CC BY-SA 4.0）；内置朗读由 Open JTalk 与 MMDAgent 的 Mei 声库（CC BY 3.0）合成。
+读音核对用 JMdict（EDRDG，CC BY-SA 4.0）；声调来自 Uros O. 的 Kanjium（CC BY-SA 4.0）；内置朗读由 Open JTalk 与 MMDAgent 的 Mei 声库（CC BY 3.0）合成。二维码用 lean-qr（MIT）生成。
