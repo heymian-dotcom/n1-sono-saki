@@ -230,3 +230,4 @@ del{color:var(--sub);text-decoration:line-through 2px var(--shu)}ins{color:var(-
 .days{display:grid;gap:8px;counter-reset:d}.days li{display:grid;grid-template-columns:26px 1fr;gap:10px;counter-increment:d}.days li::before{content:counter(d);font-weight:700;color:var(--shu-t)}
 .mask:not(:placeholder-shown){-webkit-text-security:disc}.twin{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:420px){.twin{grid-template-columns:1fr}}.steps .form,.offer .form{padding:0}#sheet .sheet-in>h2:first-of-type{padding-right:44px}.composer.still{position:static}
 .tests{display:grid}.tests li{display:grid;grid-template-columns:28px 1fr;padding:9px 0;border-bottom:1px solid var(--line)}.tests b{color:var(--sub)}.tests .yes b{color:var(--ai)}.tests .no b{color:var(--shu-t)}.tests small{display:block;color:var(--sub);font-size:14px;overflow-wrap:anywhere}
+#ai{scroll-margin-top:calc(64px + env(safe-area-inset-top,0px))}

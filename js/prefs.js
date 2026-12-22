@@ -80,7 +80,7 @@ async function look() { if (!signedIn() || asking) return; asking = true; try { 
 /** 按钮按下后的一套动作：变灰、出错留字、完成重画 */
 async function aiDo(f, busy, done) {
   const b = $('#aGo'), was = b.textContent, say = t => { const e = $('#aE'); if (e) e.textContent = t; }; if (b.disabled) return; b.disabled = true; b.textContent = busy; say(''); acting = true;
-  try { await f(); acting = false; forgetChecks(); freshModels(); can = null; drawAI(); toast(done); look(); } catch (e) { acting = false; if (b.isConnected) { b.disabled = false; b.textContent = was; } say(cloudError(e)); if (e.code === 'bad_password') $('#aP')?.select(); if (!e.code) console.error(e); }
+  try { await f(); acting = false; forgetChecks(); freshModels(); can = null; drawAI(); $('#ai')?.scrollIntoView(); toast(done); look(); } catch (e) { acting = false; if (b.isConnected) { b.disabled = false; b.textContent = was; } say(cloudError(e)); if (e.code === 'bad_password') $('#aP')?.select(); if (!e.code) console.error(e); }
 }
 let acting = false; onCloud(() => { if (!acting && !$('#aP')?.value && !$('#aK')?.value) drawAI(); }); // 别的标签页登录或上锁了
 /** 钥匙一贴上就问 OpenAI 认不认，不用等到建完通行密钥才发现贴错 */
