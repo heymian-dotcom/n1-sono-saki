@@ -1,6 +1,11 @@
 import { store } from './store.js';
 import { hash, toast } from './dom.js';
 import { load } from './live.js';
+import { speech, transcribe, aiOn } from './openai.js';
+import { canCloud, onCloud } from './cloud.js';
+import { canRecord, record, route } from './record.js';
+import { recall, keep as store2 } from './memo.js';
+import { norm, diff, same } from './jp.js';
 // 朗读。三种声音：内置录音（离线合成，读音逐句校对过，只覆盖自带的内容）、Claude 的声音、系统自带的日语语音。
 // 默认先用内置录音：手机的系统语音会跟着静音开关没声，还常常不报错
 let T = null, langs = null, owned = false, cur = null, dic = null, tried = false, pack = null, names = [];
@@ -25,7 +30,7 @@ export async function initVoice(use) {
     });
     T.onLine(({ line }) => { if (cur?.by === 'claude') emit({ id: cur.id, line }); });
   }
-  tried = true; paint();
+  tried = true; onCloud(paint); paint();
   dic = await use('dictation'); paint();
 }
 /** 录音的目录。没取到就等联网或回到页面时再取 */
@@ -35,14 +40,14 @@ export const voiceOff = () => denied && !voices().length;
 const ja = () => !langs || langs.includes('ja');
 /** 能用的声音，按优先顺序 */
 export function voices() {
-  const have = { claude: !!T, system: sys.length > 0, pack: !!pack };
+  const have = { claude: !!T, system: sys.length > 0, pack: !!pack, ai: aiOn() };
   if (denied) return ['system', 'pack'].includes(store.prefs.voice) && have[store.prefs.voice] ? [store.prefs.voice] : [];
-  const auto = T && ja() && !owned ? ['pack', 'claude', 'system'] : ['pack', 'system', 'claude'];
+  const auto = T && ja() && !owned ? ['pack', 'claude', 'system'] : ['pack', 'ai', 'system', 'claude'];
   return [store.prefs.voice, ...auto].filter((v, i, a) => have[v] && a.indexOf(v) === i);
 }
 export const canSpeak = () => voices().length > 0;
-export const voiceInfo = () => ({ claude: !!T, system: sys.map(v => v.name), pack: !!pack, tried });
-export function paint() { document.body?.classList.toggle('has-voice', canSpeak()); document.body?.classList.toggle('has-mic', !!dic); emit({}); }
+export const voiceInfo = () => ({ ai: aiOn(), claude: !!T, system: sys.map(v => v.name), pack: !!pack, tried });
+export function paint() { document.body?.classList.toggle('has-voice', canSpeak()); document.body?.classList.toggle('has-mic', mic.ok); emit({}); }
 
 const clean = s => s.replace(/[{}〜~]/g, '');
 /** 录音按文字查；同一个写法有几种读音的词（精读里点的），按「字|读音」查 */
@@ -62,7 +67,7 @@ export async function say(what, { id = 'x', rate, alt } = {}) {
     for (const by of todo) {
       me.by = by;
       if (by === 'system') tellMute();
-      try { await ENGINE[by](by === 'pack' ? lines : alt ? [{ text: alt, who: 0 }] : lines, me, () => me.rate ?? store.prefs.rate); return; }
+      try { await ENGINE[by](by === 'pack' || by === 'ai' ? lines : alt ? [{ text: alt, who: 0 }] : lines, me, () => me.rate ?? store.prefs.rate); return; }
       catch (e) { err = e; if (e?.code === 'not_granted') deny(); if (cur !== me || !['unavailable', 'upstream_error', 'rate_limited', 'synthesis-failed', 'voice-unavailable', 'language-unavailable', 'network'].includes(e?.code)) throw e; }
     }
     throw err;
@@ -83,9 +88,17 @@ const ENGINE = {
       }).finally(() => clearTimeout(wait));
     }
   },
-  async pack(lines, me, rate) {
+  /** AI 的自然语音：第一次生成，之后从这台设备取。念出来的字和原文对不上就不用 */
+  ai: (lines, me, rate) => ENGINE.play(lines, me, rate, async l => {
+    const voice = l.who ? 'cedar' : 'marin', id = `say:${voice}:${l.text}:${l.alt || ''}`, was = await recall(id); if (was) return was.arrayBuffer();
+    const r = await speech(l.text, { voice, yomi: l.alt }).catch(e => { throw { code: 'unavailable', why: e?.code }; }), a = norm(l.text), b = norm(r.said || l.text);
+    if (Math.max(same(diff(a, b)), l.alt ? same(diff(norm(l.alt), b)) : 0) < .75) throw { code: 'unavailable' };
+    await store2(id, r.blob, 'audio/mpeg'); return r.blob.arrayBuffer();
+  }),
+  pack: (lines, me, rate) => ENGINE.play(lines, me, rate, l => clip(pack.get(key(l)))),
+  async play(lines, me, rate, take) {
     for (const [i, l] of lines.entries()) {
-      const buf = await clip(pack.get(key(l)));
+      const buf = await take(l);
       if (cur !== me) throw { code: 'stopped' };
       emit({ id: me.id, state: 'speaking', line: i });
       const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
@@ -104,7 +117,7 @@ const ENGINE = {
 let player = null, quietUrl = '';
 function unlock() {
   player ||= new Audio(); player.onended = player.onerror = player.onpause = null;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* 旧系统没有这一项 */ } // iPhone 侧面开了静音也照样出声
+  route(); // iPhone 侧面开了静音也照样出声
   player.src = quietUrl ||= URL.createObjectURL(silence()); player.play().catch(() => {});
   if (IOS && synth && !unlock.done) { unlock.done = true; try { synth.speak(new SpeechSynthesisUtterance('')); } catch { /* 忽略 */ } } // 系统语音也要在点击当下先叫一次，之后才肯出声
 }
@@ -112,7 +125,7 @@ const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || /Mac/.test(navigator.u
 /** iPhone 的系统语音跟着静音开关走，没声时程序察觉不到，先说一声 */
 function tellMute() { if (!IOS || tellMute.done) return; tellMute.done = true; toast('这句用的是系统语音。没有声音的话，请打开 iPhone 侧面的响铃开关'); }
 /** 播放中改语速，立刻生效 */
-export function pace() { if (cur?.by === 'pack' && cur.rate == null && player) player.playbackRate = store.prefs.rate; }
+export function pace() { if ((cur?.by === 'pack' || cur?.by === 'ai') && cur.rate == null && player) player.playbackRate = store.prefs.rate; }
 /** 0.05 秒的无声 WAV */
 function silence() {
   const n = 800, v = new DataView(new ArrayBuffer(44 + n)), t = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
@@ -143,12 +156,15 @@ export function hush(quiet) {
   if (!quiet) emit({ id: null });
 }
 export const speaking = () => cur?.id ?? null;
+/** 内置录音里的这一句（示范用）；没有就返回 null */
+export async function clipOf(text) { const c = pack?.get(key({ text: clean(text) })); try { return c ? new Blob([await clip(c)], { type: 'audio/mpeg' }) : null; } catch { return null; } }
 
 // —— 口述输入（日语）——
 export const mic = {
-  get ok() { return !!dic; },
+  get ok() { return !!dic || canRecord && aiOn(); },
   /** 必须直接在点击里调用。onText(完整文字, 是否已定稿) */
   start(onText, onEnd) {
+    if (!dic) return listen(onText, onEnd);
     let done = ''; hush();
     const off = [dic.onFinal(({ text }) => { done += text; onText(done.trimStart(), true); }),
       dic.onPartial(({ text }) => onText((done + text).trimStart(), false)),
@@ -157,5 +173,24 @@ export const mic = {
       off.forEach(f => f()); if (e.code === 'not_granted' || e.code === 'unavailable') { dic = null; paint(); } onEnd(e.code); throw e;
     });
   },
-  stop: () => dic?.stop().catch(() => {}),
+  /** 停下。网页版会等到听写完、文字写进去为止，并返回结果：completed / silent / stopped / 出错的代码 */
+  stop: () => taping ? taping.stop() : dic?.stop().catch(() => {}),
+  /** 停下，录到的不要了 */
+  drop() { if (taping) { taping.gone = true; taping.stop(); } else dic?.stop().catch(() => {}); },
+  get later() { return !dic; }, // 说完才出文字
+  again() { const f = failed; if (!f || taping) return; failed = null; const me = session(f.onText, f.onEnd); me.stop = () => me.end; write(me, f.blob); },
 };
+// 网页版的口述：先录下来，停了再听写成文字。onEnd('writing') 表示录完了、正在听写
+let taping = null, failed = null; // failed：没听写成的录音，可以再试一次
+async function write(me, blob) {
+  if (me.gone) return me.close('stopped'); // 说了不要的，不送出去
+  me.onEnd('writing');
+  try { const t = (await transcribe(blob)).trim(); if (t && !me.gone) me.onText(t, true); me.close(me.gone ? 'stopped' : t ? 'completed' : 'silent'); } catch (e) { failed = { blob, onText: me.onText, onEnd: me.onEnd }; me.close(me.gone ? 'stopped' : e?.code || 'failed'); }
+}
+const session = (onText, onEnd) => { let ok; const me = taping = { onText, onEnd, end: new Promise(r => { ok = r; }), close(why) { if (taping === me) taping = null; onEnd(why); ok(why); } }; return me; };
+async function listen(onText, onEnd) {
+  if (taping) return; hush(); failed = null; const me = session(onText, onEnd); let r = null, over = false;
+  me.stop = async () => { if (over) return me.end; over = true; if (r) write(me, await r.stop()); return me.end; };
+  try { r = await record({ max: 180, onMax: me.stop }); } catch (e) { return me.close(e.code); }
+  if (over) { await r.stop(); me.close('stopped'); } // 麦克风还没打开就被叫停了
+}

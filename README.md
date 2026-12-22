@@ -12,7 +12,23 @@
 
 本地试用：在这个目录运行 `python3 -m http.server`，打开 http://localhost:8000 。
 
-放在普通网站上（包括 GitHub Pages）时，Claude 批改用不了，这一项只在 claude.ai 里有；其余功能照常。学习记录存在浏览器里；要在几台设备之间同步，在设置的「多设备同步」里接上自己的 GitHub 账号，记录会放进一个不公开列出的 gist（`js/sync.js`，每台设备只写自己的一份文件，读取时合并）。钥匙只存在使用者自己的浏览器里，不经过任何别的服务器。
+## AI 功能（自己的 OpenAI 账号）
+
+放在 claude.ai 里时，批改和对话用 Claude。放在普通网站上（包括 GitHub Pages）时，用你自己的 OpenAI 账号：批改、追问、实时语音对话、听录音讲评发音、口述、查网上的真实用例（逐字核对原网页）、精读自己带来的文字／网页／照片、根据学习记录诊断弱点。
+
+OpenAI 钥匙不能放进网页，所以要先开一台只有自己能登录的小服务器（`server/`，Cloudflare Worker，免费额度就够）：
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/heymian-dotcom/n1-sono-saki/tree/main/server)
+
+1. 在 OpenAI 后台新建一把专用的钥匙，并给它设每月花费上限。
+2. 点上面的按钮，照画面登录 Cloudflare，填 `OPENAI_API_KEY`（刚才的钥匙）和 `APP_PASSWORD`（自己定的登录密码，至少 10 个字符）。
+3. 部署好后打开它给的网址，点「连到 N1 之后」，输入密码，建立通行密钥。
+
+登录要通行密钥和密码两样都对：先验通行密钥的签名，对了才比对密码，所以光知道密码的人进不来。签名和密码证明都绑着服务器的网址，密码原文不会发出去，连错到假服务器也不会让它登录真的那台。第一把通行密钥要在部署后马上建。忘了密码或丢了设备，在 Cloudflare 后台改 `APP_PASSWORD`，旧的登录全部作废，学习记录不受影响。服务器只放行这个应用用到的模型和功能，每天有次数上限，并且只在 OpenAI 支持的国家和地区工作。同一个 `github.io` 账号下的网页共用浏览器存储，别在那里放不信任的代码。自己另放一份网页时，把 `server/wrangler.jsonc` 里的 `APP_ORIGIN`、`APP_PATH` 改成自己的网址。
+
+## 学习记录与同步
+
+学习记录存在浏览器里。登录了自己的 AI 服务器，几台设备就会经它自动同步；不用服务器的，可以在设置里改接自己的 GitHub 账号，记录放进一个不公开列出的 gist。两条路都在 `js/sync.js`：每台设备只写自己的一份文件，读取时合并。钥匙和登录状态只存在使用者自己的浏览器里。
 
 ## 例文从哪里来
 

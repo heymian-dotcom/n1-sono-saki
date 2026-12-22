@@ -29,10 +29,10 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 let toastEl;
 export const hideToast = () => { if (toastEl) toastEl.hidden = true; };
 export function toast(msg, act) {
-  const t = toastEl ||= $('#toast'), d = $('dialog[open]');
+  const t = toastEl ||= $('#toast'), d = [...document.querySelectorAll('dialog[open]')].pop();
   (d || document.body).append(t); // 弹层打开时要放进弹层里，否则会被盖住点不到
   put(t, html`<span>${msg}</span>${act ? html`<button data-act="${act.act}" data-arg="${act.arg ?? ''}">${act.label}</button>` : ''}`);
-  t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, act ? 6000 : 2600);
+  t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, act ? 6000 : Math.max(2600, msg.length * 130));
 }
 export const ago = t => {
   const m = Math.round((Date.now() - t) / 60000);

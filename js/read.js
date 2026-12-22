@@ -4,7 +4,7 @@ import { talk, sayBtn, findWord } from './words.js';
 import { ruby } from './jp.js';
 import { say, hush, speaking, onVoice } from './voice.js';
 import { qView, newOrder } from './quiz.js';
-import { gistCheck, explain, aiError, noAI } from './ai.js';
+import { AI, gistCheck, explain, aiError, noAI } from './ai.js';
 import { feedback } from './feedback.js';
 import { live, load } from './live.js';
 import { cite, srcText } from './source.js';
@@ -42,7 +42,7 @@ export const article = {
         <h2>设问</h2>${a.q.map((q, i) => html`<section class="aq" id="aq${i}">${qView(q, R.ord[i], R.ans[i], 'ans' + i)}</section>`)}
         ${Object.keys(R.ans).length === a.q.length ? html`<h2>要約</h2><p>合上文章，用 80–120 字写下它在说什么。</p>
           <textarea id="gist" aria-label="你的要約" lang="ja" rows="5" class="gen" data-draft="gist-${a.id}">${live.drafts['gist-' + a.id] ?? R.gist}</textarea>
-          <div class="row"><button class="btn main ai-only" data-act="gist">让 Claude 批改</button><button class="btn line" data-act="model">看参考要約</button><span class="note" data-count="gist"></span></div>${noAI}
+          <div class="row"><button class="btn main ai-only" data-act="gist">让 ${AI} 批改</button><button class="btn line" data-act="model">看参考要約</button><span class="note" data-count="gist"></span></div>${noAI}
           <div id="gOut">${R.f ? feedback(R.gist, R.f) : ''}</div>${R.model ? html`<h4>参考要約</h4><p class="better" lang="ja">${a.gist}</p>` : ''}
           <h2>写法上值得学的</h2><p class="lead2">${talk(a.note)}</p>
           <h2>生词</h2><ul class="gloss">${a.words.map(w => html`<li><b lang="ja">${w.w}</b><span lang="ja" class="r">${w.r}</span><span>${w.zh}</span><button class="lnk" data-act="keep" data-arg="${JSON.stringify({ w: w.w, r: w.r, zh: w.zh, ...sentence(a, w.w) })}">收进生词本</button></li>`)}</ul>` : html`<p class="note">答完全部设问后，写要約、看讲解。</p>`}`}
@@ -64,13 +64,13 @@ export const article = {
     },
     unpeek: () => { $('#peek').hidden = true; },
     async here(_, b) {
-      const { base, sent } = article.tok, out = $('#pkz'); b.disabled = true; out.textContent = 'Claude 正在看……';
+      const { base, sent } = article.tok, out = $('#pkz'); b.disabled = true; out.textContent = `${AI} 正在看……`;
       try { await explain(`文章里的句子（「${base}」用 {} 标出）：${sent}`, `「${base}」在这句里是什么意思？有什么语感？80 字以内。`, { onText: ({ text }) => put(out, talk(text)) }); } catch (e) { out.textContent = aiError(e); } finally { b.disabled = false; }
     },
     model: () => { live.read.model = true; article.draw(); },
     async gist(_, b) {
       const a = cur(), R = live.read, t = $('#gist').value.trim(); if (t.length < 20) return toast('先写几句再交');
-      b.disabled = true; put($('#gOut'), html`<p class="think">Claude 正在对照原文看你的要約……</p>`); $('#gOut').scrollIntoView({ block: 'center' });
+      b.disabled = true; put($('#gOut'), html`<p class="think">${AI} 正在对照原文看你的要約……</p>`); $('#gOut').scrollIntoView({ block: 'center' });
       try { const f = await gistCheck({ body: text(a), gist: a.gist, text: t }); R.gist = t; R.f = f; R.model = true; record(a, R); if (live.read === R && $('#gOut')) { article.draw(); $('#gOut').scrollIntoView({ block: 'start' }); } }
       catch (e) { if ($('#gOut')) put($('#gOut'), html`<p class="note">${aiError(e)}</p>`); b.disabled = false; }
     },

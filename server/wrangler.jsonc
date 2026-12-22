@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "n1-after-ai",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-07-30",
+  "durable_objects": { "bindings": [{ "name": "VAULT", "class_name": "Vault" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vault"] }],
+  "vars": {
+    "APP_ORIGIN": "https://heymian-dotcom.github.io",
+    "APP_PATH": "/n1-sono-saki/"
+  }
+}

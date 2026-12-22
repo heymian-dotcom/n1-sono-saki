@@ -1,7 +1,9 @@
 import { $, html, put, toast, hideToast, uid, span, hash, seeded, dayDiff, dayOf, raw } from './dom.js';
 import { store, state, stage, STAGE, setCard, saveItem, saveItems, dropItem, isNew, isDue, tally } from './store.js';
 import { pitch, pitchName, marked, plain, cloze, hasKanji, norm, ruby } from './jp.js';
-import { aiError, correct, explain, fillCard } from './ai.js';
+import { shadowBtn } from './shadow.js';
+import { evidenceBox, showEvidence } from './evidence.js';
+import { AI, aiError, correct, explain, fillCard } from './ai.js';
 import { feedback } from './feedback.js';
 import { cite, inDict, srcText } from './source.js';
 import { live } from './live.js';
@@ -44,7 +46,7 @@ export const bodyView = (c, { skipEx } = {}) => {
   ${c.nu ? html`<p class="nu">${talk(c.nu)}</p>` : ''}${c.poll ? cite(c.poll) : ''}
   ${c.cmp?.length ? html`<dl class="cmp">${c.cmp.map(x => html`<dt lang="ja">${link(x.g)}</dt><dd>${talk(x.d)}</dd>`)}</dl>` : ''}
   ${c.col?.length ? html`<ul class="col" lang="ja">${c.col.map(x => html`<li>${x}</li>`)}</ul>` : ''}
-  <ul class="ex">${(c.ex || []).filter((_, i) => i !== skipEx).map(e => html`<li><p lang="ja">${marked(e.j)}${say(e.j)}</p>${e.z ? html`<p class="z">${e.z}</p>` : ''}${cite(e.src, true)}</li>`)}</ul>
+  <ul class="ex">${(c.ex || []).filter((_, i) => i !== skipEx).map(e => html`<li><p lang="ja">${marked(e.j)}${say(e.j)}${shadowBtn(plain(e.j), e.a)}</p>${e.z ? html`<p class="z">${e.z}</p>` : ''}${cite(e.src, true)}</li>`)}</ul>
   ${c.syn?.length ? html`<p class="syn">相关　${c.syn.map((w, i) => html`${i ? '、' : ''}${link(w)}`)}</p>` : ''}
   ${c.src ? html`<p class="syn">遇到它的句子　<span lang="ja">${c.src}</span></p>` : ''}${inDict(c.dict)}`;
 };
@@ -54,7 +56,7 @@ export const talk = s => html`${String(s || '').split(/(「[^」]*」|『[^』]*
 // —— 词条弹层 ——
 export function openWord(id) {
   const c = get(id); if (!c) return;
-  const d = $('#sheet'); put(d, sheet(c)); d.dataset.id = id; if (!d.open) d.showModal(); d.scrollTop = 0;
+  const d = $('#sheet'); put(d, sheet(c)); d.dataset.id = id; if (!d.open) d.showModal(); d.scrollTop = 0; showEvidence(id);
 }
 const status = c => {
   const a = state(c.id), s = stage(c.id);
@@ -67,9 +69,10 @@ const sheet = c => html`<div class="sheet-in">
   ${head(c, true)}${bodyView(c)}
   <section class="tryit"><h3>用它造一句</h3>
     <textarea id="mk" lang="ja" rows="2" data-draft="mk-${c.id}" placeholder="${c.w}　を使って一文">${live.drafts['mk-' + c.id] || ''}</textarea>
-    <div class="row"><button class="btn" data-act="mkCheck">让 Claude 看看</button></div><div id="mkOut"></div></section>
-  <section class="tryit ai-only"><h3>问 Claude</h3>
+    <div class="row"><button class="btn" data-act="mkCheck">让 ${AI} 看看</button></div><div id="mkOut"></div></section>
+  <section class="tryit ai-only"><h3>问 ${AI}</h3>
     <div class="row ask"><input id="askQ" placeholder="例如：能对上司说吗？" autocomplete="off"><button class="btn" data-act="askWord">问</button></div><p id="askOut" class="answer" aria-live="polite"></p></section>
+  ${evidenceBox}
   <footer class="foot"><span class="note">${status(c)}</span><span class="row">
     ${stage(c.id) === 'new' ? html`<button class="btn line" data-act="learnNow">今天就学</button>` : ''}
     ${['new', 'learn', 'firm'].includes(stage(c.id)) ? html`<button class="btn line" data-act="markDone">已掌握</button><button class="btn line" data-act="markOff">搁置</button>` : html`<button class="btn line" data-act="restore">重新加入复习</button>`}
@@ -88,13 +91,13 @@ export const sheetActs = {
   editOwn: () => editForm(structuredClone(cur())), delOwn: () => { const c = cur(), bak = store.own[c.id]; dropItem('own', c.id); $('#sheet').close(); refresh(); mark.undo = () => { saveItem('own', c.id, bak); refresh(); }; toast(`删除了「${c.w}」`, { act: 'undoMark', label: '撤销' }); },
   async mkCheck(_, btn) {
     const c = cur(), text = $('#mk').value.trim(), out = $('#mkOut'); if (!text) return $('#mk').focus();
-    btn.disabled = true; put(out, html`<p class="think">Claude 正在看……</p>`);
+    btn.disabled = true; put(out, html`<p class="think">${AI} 正在看……</p>`);
     try { const f = await correct({ task: `用「${c.w}」（${c.zh}）造一个自然的句子，判断这个词用得对不对、搭配和语域是否合适。`, text }); put(out, feedback(text, f)); tally({ t: { 造句: [1, 1] } }); }
     catch (e) { put(out, html`<p class="note">${aiError(e)}</p>`); } finally { btn.disabled = false; }
   },
   async askWord(_, btn) {
     const c = cur(), q = $('#askQ').value.trim(), out = $('#askOut'); if (!q) return $('#askQ').focus();
-    btn.disabled = true; out.textContent = 'Claude 正在想……';
+    btn.disabled = true; out.textContent = `${AI} 正在想……`;
     try { await explain(`${c.w}（${c.r}）${c.zh}\n${c.nu || ''}\n${(c.ex || []).map(e => plain(e.j)).join('\n')}`, q, { onText: ({ text }) => put(out, talk(text)) }); }
     catch (e) { out.textContent = aiError(e) || e.text || ''; } finally { btn.disabled = false; }
   },
@@ -120,7 +123,7 @@ function editForm(c) {
     <h2>${c ? '编辑生词' : '收一个生词'}</h2>
     <label>词${box('oW', 1, 0, 1)}</label>
     <label>遇到它的句子（可不填）${box('oC', 1, 2)}</label>
-    <div class="row ai-only"><button type="button" class="btn" data-act="fillOwn">让 Claude 补全下面各项</button><span id="fillMsg" class="note" aria-live="polite"></span></div>
+    <div class="row ai-only"><button type="button" class="btn" data-act="fillOwn">让 ${AI} 补全下面各项</button><span id="fillMsg" class="note" aria-live="polite"></span></div>
     <label>读音${box('oR', 1)}</label>
     <label>中文意思${box('oZ', 0, 0, 1)}</label>
     <label>日语释义${box('oJ', 1)}</label>

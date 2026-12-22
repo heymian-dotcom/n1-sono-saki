@@ -12,7 +12,7 @@ export const DEFAULTS = {
   newPerDay: 12, cap: 150, keep: 0.9, level: 'mix', input: 'type', def: 'zh', auto: false, voice: 'auto', rate: 1,
   furi: false, vert: false, decks: { wago: 2, kango: 2, katakana: 1, kanyou: 2, yoji: 1, keiyou: 2, onoma: 1, doukei: 2, nandoku: 1, bunpou: 2, own: 3 }, u: 0, wipeAt: 0,
 };
-export const store = { prefs: structuredClone(DEFAULTS), cards: {}, log: {}, own: {}, notes: {}, pend: { own: {}, notes: {} }, gone: { own: {}, notes: {} }, seen: {}, base: {}, who: '', dev: uid(), sync: 'wait', why: '', lsBad: false };
+export const store = { prefs: structuredClone(DEFAULTS), cards: {}, log: {}, own: {}, notes: {}, pend: { own: {}, notes: {} }, gone: { own: {}, notes: {} }, seen: {}, base: {}, joined: 0, who: '', dev: uid(), sync: 'wait', why: '', lsBad: false };
 const LISTS = ['own', 'notes'];
 
 const subs = new Set();
@@ -40,7 +40,9 @@ function takeLog(day, dev, x) {
 }
 const acked = new Set(); // 本页已经传上去的改动，别的副本里还挂着的「待传」不再理会
 function absorb(v) {
-  let hit = takePrefs(v.prefs);
+  const j = v.joined || 0; // 别的标签页已经接上了同步：清空的时刻以它的为准，别拿旧的去作废刚取回来的进度
+  if (j > store.joined) { store.joined = j; store.prefs.wipeAt = takePrefs.at = v.prefs?.wipeAt || 0; store.seen = {}; }
+  let hit = takePrefs(j < store.joined ? { ...v.prefs, wipeAt: 0 } : v.prefs);
   for (const [id, a] of Object.entries(v.cards || {})) hit = takeCard(id, a) || hit;
   for (const [day, devs] of Object.entries(v.log || {})) for (const [dev, x] of Object.entries(devs)) hit = takeLog(day, dev, x) || hit;
   for (const [id, u] of Object.entries(v.base || {})) if (!live) store.base[id] ??= u;
@@ -64,8 +66,8 @@ export function saveLocal(now) {
   now ? go() : lsTimer = setTimeout(go, 400);
 }
 function write() {
-  const { prefs, cards, log, own, notes, pend, gone, seen, base, who } = store;
-  try { localStorage.setItem(KEY, JSON.stringify({ prefs, cards, log, own, notes, pend, gone, seen, base, who })); store.lsBad = false; }
+  const { prefs, cards, log, own, notes, pend, gone, seen, base, joined, who } = store;
+  try { localStorage.setItem(KEY, JSON.stringify({ prefs, cards, log, own, notes, pend, gone, seen, base, joined, who })); store.lsBad = false; }
   catch { if (!store.lsBad) { store.lsBad = true; emit('sync'); } }
 }
 export function loadLocal() {
@@ -225,7 +227,7 @@ export function joining(all) {
   for (const a of Object.values(store.cards)) if (a[7] <= wipe) a[7] = wipe + 1;
   const pick = (c, mine, d) => Object.fromEntries(Object.keys(d).map(k => [k, same(c[k] ?? d[k], d[k]) ? mine[k] : c[k]]));
   if (p) store.prefs = mergePrefs({ ...pick(p, m, DEFAULTS), decks: pick(p.decks || {}, m.decks, DEFAULTS.decks), voice: m.voice, u: Math.max(Date.now(), p.u + 1) });
-  store.prefs.wipeAt = takePrefs.at = 0; store.seen = {}; write();
+  store.prefs.wipeAt = takePrefs.at = 0; store.seen = {}; store.joined = Math.max(Date.now(), store.joined + 1); write();
 }
 /** 另一个标签页刚接上或断开：清空的时刻以存档里的为准 */
 export function rejoin() { const v = read(KEY); store.prefs.wipeAt = takePrefs.at = v?.prefs?.wipeAt || 0; if (v) { store.seen = v.seen || {}; absorb(v); } emit('data'); }
@@ -235,6 +237,8 @@ const bag = x => !!x && typeof x === 'object' && !Array.isArray(x), num = n => t
 const each = (x, f) => { const o = {}; if (bag(x)) for (const [k, v] of Object.entries(x)) if (!(k in Object.prototype) && k.length < 100) { const y = f(v, k); if (y !== undefined) o[k] = y; } return o; };
 const str = s => typeof s === 'string' ? s : '', list = (a, f) => Array.isArray(a) ? a.map(f).filter(x => x !== undefined) : [];
 const texts = a => list(a, s => typeof s === 'string' ? s : undefined), rows = (a, blank = {}) => list(a, x => bag(x) ? { ...blank, ...each(x, v => typeof v === 'object' ? undefined : String(v)) } : undefined);
+/** 结构不固定的内容：只留普通的值，层数有限 */
+const deep = (x, n = 6) => typeof x === 'string' || num(x) || typeof x === 'boolean' ? x : !n ? undefined : Array.isArray(x) ? list(x, y => deep(y, n - 1)) : bag(x) ? each(x, y => deep(y, n - 1)) : undefined;
 const kept = (x, o) => Object.fromEntries(Object.entries(o).filter(([k]) => k in x)); // 原来没有的栏位不添
 const EDIT = { from: '', to: '', kind: '', type: '', why: '' }, WORD = { w: '', r: '', zh: '' };
 export function tidy(v) {
@@ -246,7 +250,7 @@ export function tidy(v) {
     cards: each(v.cards, a => Array.isArray(a) && a.length === 8 && a.every(num) && when(a[7]) ? a : undefined),
     log: each(v.log, (devs, day) => /^\d{4}-\d\d-\d\d$/.test(day) && bag(devs) ? each(devs, x => bag(x) && when(x.v || 0) ? each(x, y => num(y) ? y : bag(y) ? each(y, a => Array.isArray(a) && a.every(num) ? a : undefined) : undefined) : undefined) : undefined),
     own: each(v.own, x => stamp(x) && str(x.w) ? { ...each(x, y => typeof y === 'object' ? undefined : y), ...kept(x, { ...Object.fromEntries(['w', 'r', 'pos', 'zh', 'ja', 'nu', 'src'].map(k => [k, str(x[k])])), col: texts(x.col), syn: texts(x.syn), ex: rows(x.ex).filter(e => str(e.j)) }) } : undefined),
-    notes: each(v.notes, x => stamp(x) && ['write', 'read', 'talk'].includes(x.kind) ? { ...each(x, y => typeof y === 'object' ? undefined : y), t: str(x.t), ...(x.kind !== 'talk' && { [x.kind === 'read' ? 'gist' : 'text']: str(x[x.kind === 'read' ? 'gist' : 'text']) }), at: num(x.at) ? x.at : 0, ...(x.kind === 'talk' && { turns: list(x.turns, t => bag(t) ? { j: str(t.j), ...(t.me && { me: true }) } : undefined) }), f: bag(x.f) ? { ...each(x.f, y => typeof y === 'object' ? undefined : String(y)), edits: rows(x.f.edits, EDIT), learn: rows(x.f.learn, WORD), ...(x.f.lines && { lines: rows(x.f.lines) }) } : null } : undefined),
+    notes: each(v.notes, x => !stamp(x) ? undefined : ['mat', 'diag'].includes(x.kind) ? bag(x.d) ? { ...each(x, y => typeof y === 'object' ? undefined : y), t: str(x.t), at: num(x.at) ? x.at : 0, d: deep(x.d) } : undefined : ['write', 'read', 'talk'].includes(x.kind) ? { ...each(x, y => typeof y === 'object' ? undefined : y), t: str(x.t), ...(x.kind !== 'talk' && { [x.kind === 'read' ? 'gist' : 'text']: str(x[x.kind === 'read' ? 'gist' : 'text']) }), at: num(x.at) ? x.at : 0, ...(x.kind === 'talk' && { turns: list(x.turns, t => bag(t) ? { j: str(t.j), ...(t.me && { me: true }) } : undefined) }), ...(bag(x.v) && { v: deep(x.v) }), f: bag(x.f) ? { ...each(x.f, y => typeof y === 'object' ? undefined : String(y)), edits: rows(x.f.edits, EDIT), learn: rows(x.f.learn, WORD), ...(x.f.lines && { lines: rows(x.f.lines) }) } : null } : undefined),
     gone: Object.fromEntries(LISTS.map(l => [l, each(v.gone?.[l], t => when(t) ? t : undefined)])),
   };
 }

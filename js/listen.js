@@ -6,6 +6,8 @@ import { qView, newOrder } from './quiz.js';
 import { say, hush, canSpeak, voiceOff, speaking, onVoice, mic, pace } from './voice.js';
 import { live, load } from './live.js';
 import { cite, citeAll } from './source.js';
+import { canRecord } from './record.js';
+import { openShadow, shadowBtn } from './shadow.js';
 // 听：听写、跟读、对话听解
 
 let D = null;
@@ -35,7 +37,7 @@ const cView = () => {
   return html`<div class="conv"><button class="lnk" data-act="closeC">← 全部对话</button><h2 lang="ja" class="min">${x.t}</h2><p>${x.scene}</p><p class="note">${sp.map(s => html`${s}：<span lang="ja">${x.sp[s]}</span>　`)}</p>
     <div class="row play"><button class="btn main bigplay" data-act="playC" id="play">播放对话</button>${speeds()}</div>${noVoice}
     ${x.q.map((q, i) => qView(q, l.ord[i], l.ans[i], 'cans' + i))}
-    ${all || l.script ? html`<h3>原文</h3><dl class="script" id="script">${x.lines.map((t, i) => html`<div data-l="${i}"><dt>${t.s}</dt><dd lang="ja">${t.j}${sayBtn(t.j)}</dd></div>`)}</dl>${citeAll(x)}${all ? html`<p class="nu">${talk(x.pt)}</p>` : ''}` : html`<p><button class="lnk" data-act="script">听不清，先看原文</button></p>`}</div>`;
+    ${all || l.script ? html`<h3>原文</h3><dl class="script" id="script">${x.lines.map((t, i) => html`<div data-l="${i}"><dt>${t.s}</dt><dd lang="ja">${t.j}${sayBtn(t.j)}${shadowBtn(t.j)}</dd></div>`)}</dl>${citeAll(x)}${all ? html`<p class="nu">${talk(x.pt)}</p>` : ''}` : html`<p><button class="lnk" data-act="script">听不清，先看原文</button></p>`}</div>`;
 };
 export const listen = {
   title: '听解', need,
@@ -58,6 +60,7 @@ export const listen = {
     nextD() { const l = L(); hush(); l.id = pickD(l.id); l.res = null; listen.draw(); listen.acts.play(); },
     redo() { L().res = null; listen.draw(); listen.acts.play(); },
     shadow(_, b) {
+      if (canRecord) return openShadow(D.find(y => y.id === L().id).j);
       if (b.dataset.on) return mic.stop(); const x = D.find(y => y.id === L().id), out = $('#shOut'); let heard = '';
       b.dataset.on = 1; b.textContent = '说完了'; put(out, html`<p class="think">在听……</p>`);
       mic.start(t => { heard = t; put(out, html`<p lang="ja">${t}</p>`); }, why => {

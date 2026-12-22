@@ -1,9 +1,11 @@
+import { AI } from './ai.js';
 import { html, dayOf, plusDays, hash, $ } from './dom.js';
 import { store, dayTotal, active, streak, stage, waiting } from './store.js';
 import { data, talk, sayBtn } from './words.js';
 import { pitch, marked, hasKanji } from './jp.js';
 import { plan } from './review.js';
 import { cite } from './source.js';
+import { canCloud } from './cloud.js';
 import { CATS, accuracy, startQuiz } from './quiz.js';
 // 首页：今天的词、今天要做的事、练习入口
 
@@ -55,9 +57,10 @@ export const practice = {
         <p class="row"><button class="btn line" data-act="quiz" data-arg="mix">混合 10 题</button><button class="btn line" data-act="quiz" data-arg="wrong">重做错题${wrong ? `（${wrong}）` : ''}</button><button class="btn line" data-act="quiz" data-arg="test">摸底 24 题</button><a class="btn line" href="#compare">看类义语讲解</a></p></div></section>
       <section class="one"><b class="tab" lang="ja" aria-hidden="true">読</b><div><h2>精读</h2><p>漱石、太宰、寺田寅彦等名家的原文，可以竖排。计时读完，答设问，写要約。</p></div><a class="btn" href="#read">选一篇</a></section>
       <section class="one"><b class="tab" lang="ja" aria-hidden="true">聴</b><div><h2>听解</h2><p>听写国会发言和小说台词；从戏剧、小说的对话里听出言外之意。</p></div><a class="btn" href="#listen">去听</a></section>
-      <section class="one"><b class="tab" lang="ja" aria-hidden="true">書</b><div><h2>写作</h2><p>把名家的句子译回日语、敬语改写、作文。Claude 用红笔改，逐条讲原因。</p></div><a class="btn" href="#write">去写</a></section>
-      <section class="one"><b class="tab" lang="ja" aria-hidden="true">話</b><div><h2>对话</h2><p>客诉、面试、押金、婉拒上司。谈完复盘。</p></div><a class="btn" href="#talk">选场景</a></section>
-      <section class="one"><b class="tab" lang="ja" aria-hidden="true">弱</b><div><h2>弱词短文</h2><p>Claude 把你最容易忘的词写进一篇短文，你再把词填回去。</p></div><a class="btn" href="#story">写一篇</a></section>
+      <section class="one"><b class="tab" lang="ja" aria-hidden="true">書</b><div><h2>写作</h2><p>把名家的句子译回日语、敬语改写、作文。${AI} 用红笔改，逐条讲原因。</p></div><a class="btn" href="#write">去写</a></section>
+      <section class="one"><b class="tab" lang="ja" aria-hidden="true">話</b><div><h2>对话</h2><p>客诉、面试、押金、婉拒上司。${canCloud ? '像打电话一样开口谈，也可以打字。' : ''}谈完复盘。</p></div><a class="btn" href="#talk">选场景</a></section>
+      <section class="one cloud-only"><b class="tab" lang="ja" aria-hidden="true">材</b><div><h2>读自己的</h2><p>工作邮件、新闻、书的一页：贴文字、贴网址或拍照，AI 带你精读，生词收进生词本。</p></div><a class="btn" href="#material">带材料来</a></section>
+      <section class="one"><b class="tab" lang="ja" aria-hidden="true">弱</b><div><h2>弱词短文</h2><p>${AI} 把你最容易忘的词写进一篇短文，你再把词填回去。</p></div><a class="btn" href="#story">写一篇</a></section>
     </div></div>`;
   },
   acts: { quiz: k => startQuiz(k) },

@@ -1,0 +1,13 @@
+{
+  "name": "n1-after-ai",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4.176.2" },
+  "cloudflare": {
+    "bindings": {
+      "OPENAI_API_KEY": { "description": "你的 OpenAI 钥匙。到 [platform.openai.com/api-keys](https://platform.openai.com/api-keys) 新建一把，顺便在那里设每月花费上限（Monthly spend limit → Set hard limit）。" },
+      "APP_PASSWORD": { "description": "自己定一个登录密码，至少 10 个字符，不要和别处用的一样。以后每次登录要用它加上通行密钥。" }
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { data, get, head, bodyView, newQueue, sayBtn, talk } from './words.js';
 import { cloze, judge, norm, sameReading, hasKanji, marked } from './jp.js';
 import { quizData, qView, newOrder, scoreQ, CATS } from './quiz.js';
 import { say } from './voice.js';
-import { explain, aiError } from './ai.js';
+import { AI, explain, aiError } from './ai.js';
 import { live } from './live.js';
 import { cite } from './source.js';
 // 复习：到期的词卡、错题和今天的新词混在一起
@@ -71,7 +71,7 @@ const verdict = (c, k) => {
   return { yes: k.alt ? `对。更规范的读法是「${c.r}」` : k.other ? `对，这个说法也成立。原句用的是「${right}」` : '对了', form: `词想对了，这里的形式应是「${right}」`, near: `「${k.typed}」意思相近，有时也说得通；这张卡练的是「${right}」`, no: `应是「${right}」` }[k.res];
 };
 const verdictLine = (c, k) => k.res == null ? '' : html`<p class="res ${k.res}"><b aria-hidden="true">${{ yes: '○', no: '×' }[k.res] || '△'}</b><span>${talk(verdict(c, k))}${k.res !== 'yes' && k.res !== 'near' && k.typed ? html`<small>你写的是 <span lang="ja">${k.typed}</span></small>` : ''}</span></p>
-  ${k.mode === 'cloze' && k.res !== 'yes' && k.typed ? html`<p class="ai-only"><button class="lnk" data-act="why">我写的「${k.typed}」行不行？问 Claude</button></p><p id="whyOut" class="answer" aria-live="polite"></p>` : ''}`;
+  ${k.mode === 'cloze' && k.res !== 'yes' && k.typed ? html`<p class="ai-only"><button class="lnk" data-act="why">我写的「${k.typed}」行不行？问 ${AI}</button></p><p id="whyOut" class="answer" aria-live="polite"></p>` : ''}`;
 const suggest = (c, k) => { // 预选哪个按钮；靠提示写出来的不算记得
   if (!k.res) return 0; const all = [...(c.ex?.[k.x]?.a || '')].length;
   if (k.hint) return k.res === 'yes' && k.hint < all ? 2 : 1;
@@ -132,7 +132,7 @@ export const review = {
       advance(); review.draw(); scrollTo(0, 0);
     },
     async why(_, b) {
-      const k = live.review.cur, c = get(k.id), e = c.ex[k.x], z = cloze(e.j), out = $('#whyOut'); b.disabled = true; out.textContent = 'Claude 正在想……';
+      const k = live.review.cur, c = get(k.id), e = c.ex[k.x], z = cloze(e.j), out = $('#whyOut'); b.disabled = true; out.textContent = `${AI} 正在想……`;
       try { await explain(`句子：${z.pre}＿＿${z.post}（${e.z}）\n标准答案：${z.key}\n学习者填的：${k.typed}`, `学习者填的「${k.typed}」放在这个空里行不行？如果也说得通，请明说，并讲它和「${z.key}」的差别；如果不行，说清是意思、搭配、活用还是语域的问题。`, { onText: ({ text }) => put(out, talk(text)) }); }
       catch (x) { out.textContent = aiError(x); b.disabled = false; }
     },

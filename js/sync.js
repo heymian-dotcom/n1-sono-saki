@@ -1,17 +1,21 @@
 import { store, onWrite, merge, copy, recent, shared, joining, rejoin, tidy, setSync, saveLocal } from './store.js';
 import { uid } from './dom.js';
-// 网页版的多设备同步。记录放进你自己 GitHub 账号里的一个 gist（GitHub 里放小文件的地方；不公开列出，知道网址的人才看得到）。
+import { call as cloud, signedIn, server, onCloud, dropped } from './cloud.js';
+// 网页版的多设备同步，两条路：登录了自己的 AI 服务器，记录就存在那里，不用再设别的；
+// 不用服务器的，记录放进你自己 GitHub 账号里的一个 gist（GitHub 里放小文件的地方；不公开列出，知道网址的人才看得到）。
 // 每台设备只写自己的文件：n1-<设备>.json 是整份，n1-<设备>x.json 是关页面时赶着传的最近改动。
 // 读的时候把所有文件合在一起，所以两台同时写也不会互相覆盖。claude.ai 里的版本用平台自带的数据库同步，不走这里。
-const API = 'https://api.github.com/gists', CK = 'n1-after.gh', FILE = /^n1-[a-z0-9]+\.json$/, TITLE = 'N1 之后 学习记录（自动同步，请勿手动修改）';
+const API = 'https://api.github.com/gists', CK = 'n1-after.gh', JK = 'n1-after.cs', FILE = /^n1-[a-z0-9]+\.json$/, TITLE = 'N1 之后 学习记录（自动同步，请勿手动修改）';
 export const KEY_URL = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({ name: 'N1 sync', description: 'N1 之后：在自己的设备之间同步学习记录，只能读写 gist', expires_in: 'none', gists: 'write' });
 export const canSync = !window.claude;
 
-let cfg = null; // { t 钥匙, g gist 编号, d 这台设备 }
+let cfg = null; // { t 钥匙, g gist 编号, d 这台设备 }；经自己的服务器时 { k: true, g 域名, d }
+const LOST = '登录过期了，同步先停下，新的进度存在这台设备上。到设置里重新登录，就会接着同步。', OLD = 90 * 86400000;
+let old = []; // 很久没更新的设备文件，内容并进自己这份之后删掉
 let etag = '', dirty = 0, busy = false, again = false, stop = false, fails = 0, retryAt = 0, timer = 0, last = 0, writes = 0, sentAt = 0, extra = false;
 const mine = (x = '') => `n1-${cfg.d}${x}.json`;
 const read = () => { try { const c = JSON.parse(localStorage.getItem(CK)); return c?.t && c.g && c.d ? c : null; } catch { return null; } };
-export const linked = () => cfg && { gist: cfg.g, last, stop, code: `${cfg.g}.${cfg.t}` };
+export const linked = () => cfg && { cloud: !!cfg.k, gist: cfg.g, last, stop, code: cfg.k ? '' : `${cfg.g}.${cfg.t}` };
 
 class Fail extends Error { constructor(kind, msg) { super(msg); this.kind = kind; } }
 // 后台同步时的说法 / 正在接上时的说法
@@ -23,6 +27,7 @@ const SAY = {
   404: ['同步停了：在 GitHub 上找不到学习记录，可能已被删除。照下面重新接一次，本机的进度不会丢。', '没接上：找不到那份学习记录。请在另一台设备上重新显示二维码，或重新复制连接码。'],
 };
 async function call(path, { method = 'GET', body, tag, key, keep } = {}) {
+  if (cfg?.k && !key) return cloud('/sync', { method, body, tag, keep, signal: AbortSignal.timeout?.(30000) }).catch(e => { throw e.code === 'signed_out' && !signedIn() ? new Fail('stop', LOST) : new Fail(e.code === 'net' ? 'net' : 'rate', e.code === 'net' ? '连不上你的服务器，先存在这台设备上，稍后自动再试。' : '服务器暂时没有应答，稍后自动再试。'); });
   const at = key ? 1 : 0, c = new AbortController(), t = setTimeout(() => c.abort(), 20000); let r;
   try {
     r = await fetch(API + path, { method, cache: 'no-store', signal: c.signal, keepalive: !!keep, body,
@@ -40,7 +45,7 @@ async function parts(gist, at = 0) {
     if (!FILE.test(name)) continue;
     let text = f.content;
     if (f.truncated) text = await fetch(f.raw_url, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.text(); }).catch(() => { throw new Fail('net', SAY.net[at]); });
-    try { const v = JSON.parse(text); if (v?.app === 'n1-after') out.push(tidy(v)); } catch { /* 坏掉的文件跳过，那台设备下次会重写 */ }
+    try { const v = JSON.parse(text); if (v?.app === 'n1-after') { out.push(tidy(v)); if (Date.parse(v.at) < Date.now() - OLD) (out.old ||= []).push(name); } } catch { /* 坏掉的文件跳过，那台设备下次会重写 */ }
   }
   return out;
 }
@@ -48,16 +53,18 @@ const pack = v => JSON.stringify({ app: 'n1-after', at: new Date().toISOString()
 const files = o => JSON.stringify({ files: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v && { content: v }])) });
 
 async function pull() {
-  const c = cfg, r = await call('/' + c.g, { tag: etag }); if (r.status === 304) return;
+  const c = cfg, t = Date.now(), r = await call('/' + c.g, { tag: etag }); if (r.status === 304) return;
   const g = await r.json(), all = await parts(g); if (cfg !== c) return;
   extra = !!g.files?.[mine('x')];
-  if (merge(all)) dirty ||= Date.now(); // 本机有云端没有的内容，要补传
+  old = c.k ? (all.old || []).filter(n => n !== mine() && n !== mine('x')) : [];
+  if (merge(all) || old.length) dirty ||= Date.now(); // 本机有云端没有的内容，要补传
+  else if (!dirty) sentAt = Math.max(sentAt, t); // 云端什么都不缺，之后只需要传新的
   etag = r.headers.get('ETag') || '';
 }
 async function push() {
   const c = cfg, n = writes, t = Date.now(), sent = copy();
-  await call('/' + c.g, { method: 'PATCH', body: files({ [mine()]: pack(sent), ...(extra && { [mine('x')]: null }) }) });
-  if (cfg !== c) return; shared(sent); sentAt = t; extra = false; if (writes === n) dirty = 0;
+  await call('/' + c.g, { method: 'PATCH', body: files({ [mine()]: pack(sent), ...(extra && { [mine('x')]: null }), ...Object.fromEntries(old.slice(0, 2).map(n => [n, null])) }) });
+  if (cfg !== c) return; old = old.slice(2); shared(sent); sentAt = t; extra = false; if (writes === n) dirty = 0;
 }
 /** 离开页面：只传上次之后的改动，体积小，关掉标签页也能传完。回来后再补传整份 */
 function leave() {
@@ -88,17 +95,40 @@ function plan() {
 onWrite(() => { writes++; if (!cfg) return; dirty ||= Date.now(); if (stop || busy) return; if (!fails) setSync('soon'); plan(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else if (cfg) run(); });
 addEventListener('online', () => { fails = 0; run(); });
-addEventListener('storage', e => { if (e.key === CK) { rejoin(); boot(); } }); // 另一个标签页接上或断开了
+addEventListener('storage', e => { if (e.key === CK || e.key === JK) { rejoin(); boot(); } }); // 另一个标签页接上或断开了
 
-function reset(c) { cfg = c; etag = ''; stop = extra = false; fails = dirty = last = sentAt = 0; clearTimeout(timer); }
+function reset(c) { cfg = c; etag = ''; old = []; stop = extra = false; fails = dirty = last = sentAt = 0; clearTimeout(timer); }
+/** 第一次登录这台服务器：先取回已有的记录，和本机的合好，再开始同步 */
+let joiningNow = false;
+const saved = g => { try { const j = JSON.parse(localStorage.getItem(JK)); return j?.g === g && j.d || ''; } catch { return ''; } }; // 这台设备在这台服务器上用的编号
+async function joinCloud(g) {
+  if (joiningNow) return; joiningNow = true; const d = uid(), still = () => signedIn() && server() === g && !read() && !cfg;
+  try {
+    const all = await parts(await cloud('/sync', { method: 'GET' }).then(r => r.json())); if (!still()) return;
+    if (saved(g)) { rejoin(); reset({ k: true, g, d: saved(g) }); return run(); } // 等的时候，另一个标签页已经接好了
+    joining(all); try { localStorage.setItem(JK, JSON.stringify({ g, d })); } catch { /* 只在这次打开时有效 */ }
+    reset({ k: true, g, d }); dirty = Date.now(); run();
+  } catch (e) { if (!e?.code) console.error(e); if (still()) { setSync('retry', '连不上你的服务器，先存在这台设备上，稍后自动再试。'); setTimeout(() => { if (!cfg) boot(); }, 15000); } }
+  finally { joiningNow = false; if (!cfg && signedIn() && server() !== g) boot(); } // 等的时候换了服务器
+}
+/** 登录了服务器、又没有接 GitHub 时，经服务器同步 */
+function bootCloud() {
+  if (!canSync || !signedIn() || read()) return false; const g = server(); if (cfg?.k && cfg.g === g) { if (stop) syncNow(); return true; }
+  setSync('wait'); if (saved(g)) { reset({ k: true, g, d: saved(g) }); run(); } else joinCloud(g); return true;
+}
+const idle = () => setSync('local', dropped() ? LOST : '');
+onCloud(() => { if (!canSync || bootCloud() || read()) return; if (cfg?.k) reset(null); idle(); });
+/** 没有在同步时清空了进度：只清这台。下次登录当作第一次接上，其他设备的进度会合回来，不会跟着被清空 */
+export function wiped() { if (!cfg) try { localStorage.removeItem(JK); } catch { /* 忽略 */ } }
 /** 打开页面时调用；没有接上过就返回 false */
 export function boot() {
-  const c = canSync && read(); if (!c) { if (cfg) { reset(null); setSync('local'); } return false; }
+  if (bootCloud()) return true;
+  const c = canSync && read(); if (!c) { if (cfg) reset(null); if (canSync) idle(); return false; }
   if (cfg?.t === c.t && cfg.g === c.g) return true;
   reset(c); setSync('wait'); run(); return true;
 }
 export const syncNow = () => { stop = false; fails = 0; return run(); };
-export function unlink() { try { localStorage.removeItem(CK); } catch { /* 忽略 */ } reset(null); setSync('local'); }
+export function unlink() { try { localStorage.removeItem(CK); localStorage.removeItem(JK); } catch { /* 忽略 */ } reset(null); if (!bootCloud()) idle(); }
 
 // —— 接上 ——
 let offered = ''; // 扫二维码带进来的连接码，等人点头才用

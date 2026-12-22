@@ -1,7 +1,7 @@
 import { $, html, put, shuffle, plusDays, announce } from './dom.js';
 import { store, state, grade, setCard, tally } from './store.js';
 import { data, talk, sayBtn } from './words.js';
-import { explain, aiError } from './ai.js';
+import { AI, explain, aiError } from './ai.js';
 import { live, load, go } from './live.js';
 import { cite } from './source.js';
 // 选择题：语法、搭配、类义、敬语。答错的题自动排进复习。
@@ -70,7 +70,7 @@ export const quiz = {
       <p class="kind">${CATS[q.c]}${p != null && q.pt ? html`　<span lang="ja">${q.pt}</span>` : ''}</p>
       ${qView(q, z.ord[q.id], p)}
       ${p != null ? html`<div class="row dock"><button class="btn main" data-act="nextQ" id="nextQ">${z.i + 1 < z.ids.length ? '下一题' : '看结果'}</button>${q.ref ? html`<button class="btn line" data-act="open" data-arg="${q.ref}">看词条</button>` : ''}</div>
-        <div class="row ask ai-only"><input id="qAsk" placeholder="还是不明白？问 Claude" autocomplete="off"><button class="btn" data-act="askQ">问</button></div><p id="qOut" class="answer" aria-live="polite"></p>` : ''}</div>`;
+        <div class="row ask ai-only"><input id="qAsk" placeholder="还是不明白？问 ${AI}" autocomplete="off"><button class="btn" data-act="askQ">问</button></div><p id="qOut" class="answer" aria-live="polite"></p>` : ''}</div>`;
   },
   acts: {
     pick(i) { const z = live.quiz, q = data.qById.get(z.ids[z.i]); if (z.ans[q.id] != null) return; z.ans[q.id] = +i; scoreQ(q, +i === q.a); quiz.draw(); announce(+i === q.a ? '答对了' : `答错了，应是${q.o[q.a]}`); $('#nextQ')?.focus({ preventScroll: true }); },
@@ -78,7 +78,7 @@ export const quiz = {
     again: () => startQuiz(live.quiz.kind === 'test' ? 'mix' : live.quiz.kind.startsWith('ids:') ? '类义' : live.quiz.kind),
     async askQ(_, btn) {
       const q = data.qById.get(live.quiz.ids[live.quiz.i]), t = $('#qAsk').value.trim(), out = $('#qOut'); if (!t) return $('#qAsk').focus();
-      btn.disabled = true; out.textContent = 'Claude 正在想……';
+      btn.disabled = true; out.textContent = `${AI} 正在想……`;
       try { await explain(about(q, live.quiz.ans[q.id]), t, { onText: ({ text }) => put(out, talk(text)) }); } catch (e) { out.textContent = aiError(e); } finally { btn.disabled = false; }
     },
   },
