@@ -1,25 +1,30 @@
-// 保管你自己的 OpenAI 钥匙。网页是公开的，钥匙不在网页里：你在自己的设备上贴一次，加密后只存在这台设备。
+import { linked, link, putAccount, getAccount } from './sync.js';
+// 账号：你自己的 OpenAI 钥匙只贴一次，之后在哪台设备都用「密码 + 通行密钥」登录，钥匙自动取回来。没有别的服务器。
 //
 // 解开要两样：通行密钥（脸、指纹或设备密码）和你定的密码。加密用的钥匙由两样合起来算出来，
 // 少一样就算不出来，所以不是「网页拦着不让进」，而是真的解不开。
-//   保险箱（localStorage n1-after.key）：{ v, id 通行密钥编号, prf, salt, iv, ct, name }，prf 为 false 时另有 pk / alg
+//   保险箱 { v: 2, id 通行密钥编号, g, salt, iv, ct }：锁着 OpenAI 和 GitHub 两把钥匙，放在你自己 GitHub 的不公开 gist 里，本机也留一份
+//   通行密钥的 user.id 里记着 gist 的编号 g，所以新设备验完通行密钥就知道去哪里取
+//   还没接 GitHub 时用 v: 1：只存在这台设备，prf 为 false 时另有 pk / alg
 //   登录中（IndexedDB n1-after）：用一把取不出来的随机钥匙再包一层，七天不用就作废
 // claude.ai 里的版本用 Claude，不走这里。
 const VK = 'n1-after.key', OK = 'n1-after.open', API = 'https://api.openai.com/v1', DAY = 86400000, IDLE = 7 * DAY, LONG = 30 * DAY, ROUNDS = 600000;
 export const canCloud = !window.claude;
 
-let vault = null, key = '', offered = null, made = null, proven = null; // made 刚建好、还没存成的通行密钥；proven 刚验过的（密码打错时不用再验一次脸）
+let vault = null, key = '', made = null, proven = null; // made 刚建好、还没存成的通行密钥；proven 刚验过的（密码打错时不用再验一次脸）
 const subs = new Set();
 export const onCloud = f => { subs.add(f); };
 const emit = () => subs.forEach(f => f());
 
 export class CloudError extends Error { constructor(code, status = 0) { super(code); this.code = code; this.status = status; } }
 const SAY = {
-  net: '连不上 OpenAI，检查一下网络。', region: '你现在所在的地区不在 OpenAI 的支持名单里，回到支持的地区再设。', openai_key: 'OpenAI 不认这把钥匙。可能没有复制完整，或已经被删除。', bad_format: '这不像 OpenAI 的钥匙。它以 sk- 开头，要整段复制。',
+  net: '连不上 OpenAI，检查一下网络。', region: '你现在所在的地区不在 OpenAI 的支持名单里，回到支持的地区再设。', gh: '先把 GitHub 那一步接好。', openai_key: 'OpenAI 不认这把钥匙。可能没有复制完整，或已经被删除。', bad_format: '这不像 OpenAI 的钥匙。它以 sk- 开头，要整段复制。',
   weak: '密码至少 10 个字符，不要全是同一个字。', mismatch: '两次输入的密码不一样。', bad_password: '密码不对，再试一次。', no_prf: '这个浏览器的通行密钥解不开它。请换 Safari 或新版的 Chrome、Edge。',
   cancelled: '没有完成验证，请再点一次。', no_passkey: '这个浏览器不支持通行密钥，请换 Safari、Chrome 或 Edge 的新版本。', bad_passkey: '通行密钥没有通过验证。', full: '这个浏览器存不下东西，可能开了无痕模式。', signed_out: '还没有登录。到设置里登录一次。',
+  gh_put: '没能放上 GitHub，检查一下网络，再点一次。',
+  no_account: '没有找到账号。可能选错了通行密钥，再点一次，选「N1 之后」那一把；还没开过账号的，先在下面开一个。', moved: '账号重新开过了。再点一次「登录」，选新的那把通行密钥。', has_account: '你的 GitHub 里已经有账号了，直接登录就行。', no_seal: '这个浏览器的通行密钥不能参与加密，不能开账号。换 Safari（iOS 18 以上）或新版的 Chrome、Edge 就可以；再点一次按钮，会先只存在这台设备。',
 };
-export const cloudError = e => SAY[e?.code] || '出了点问题，请再试一次。';
+export const cloudError = e => SAY[e?.code] || e?.kind && e.message || '出了点问题，请再试一次。';
 
 const enc = new TextEncoder(), rand = n => crypto.getRandomValues(new Uint8Array(n));
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -27,12 +32,14 @@ const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/'))
 const join = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.byteLength, 0)); let i = 0; for (const x of a) { o.set(new Uint8Array(x), i); i += x.byteLength; } return o; };
 const sha = async b => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-const good = v => v?.v === 1 && [v.id, v.salt, v.iv, v.ct].every(x => typeof x === 'string' && /^[\w-]{8,2000}$/.test(x)) ? v : null;
+const good = v => (v?.v === 1 || v?.v === 2 && /^[0-9a-f]{20,40}$/.test(v.g)) && [v.id, v.salt, v.iv, v.ct].every(x => typeof x === 'string' && /^[\w-]{8,2000}$/.test(x)) ? v : null;
 
 export const hasKey = () => canCloud && !!vault;
 export const signedIn = () => canCloud && !!key;
+/** 是账号（别的设备也能登录），还是只存在这台设备 */
+export const isAccount = () => vault?.v === 2;
 /** 通行密钥有没有参与加密。旧的浏览器做不到，那时只有密码在加密 */
-export const sealed = () => !!vault?.prf;
+export const sealed = () => isAccount() || !!vault?.prf;
 export const deviceName = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || /Mac/.test(u) && navigator.maxTouchPoints > 1 ? 'iPad' : /Android/.test(u) ? 'Android 手机' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows 电脑' : '电脑'; };
 
 // —— 登录状态 ——
@@ -58,17 +65,22 @@ export async function bootKey() {
 if (canCloud) addEventListener('storage', e => { if (e.key === VK || e.key === OK) bootKey(); });
 export async function lock() { key = ''; proven = null; emit(); await db(s => s.delete('open')).catch(() => {}); mark(); }
 /** 从这台设备上删掉 */
-export async function forget() { vault = null; made = null; try { localStorage.removeItem(VK); } catch { /* 忽略 */ } await lock(); }
+export async function forget() { vault = null; made = null; there = null; try { localStorage.removeItem(VK); } catch { /* 忽略 */ } await lock(); }
 
 // —— 通行密钥 ——
 const evalOf = salt => ({ prf: { eval: { first: salt } } }); // 不能有等待：Safari 要求点下去的当下就叫出验证
 const oops = e => new CloudError(e?.name === 'NotSupportedError' ? 'no_passkey' : 'cancelled');
 /** 让本人验一次。返回通行密钥算出的 32 字节；这把不支持时返回 null */
 async function prove(v, ext) {
-  const challenge = rand(32); let c;
-  try { c = await navigator.credentials.get({ publicKey: { challenge, rpId: location.hostname, timeout: 120000, userVerification: 'required', allowCredentials: [{ type: 'public-key', id: bytes(v.id) }], extensions: ext } }); } catch (e) { throw oops(e); }
-  if (v.pk && !await genuine(v, c.response, challenge)) throw new CloudError('bad_passkey');
-  const out = c.getClientExtensionResults?.().prf?.results?.first; return out ? new Uint8Array(out) : null;
+  const c = await ask(v.id, ext);
+  if (v.pk && !await genuine(v, c.response, c.challenge)) throw new CloudError('bad_passkey');
+  return outOf(c);
+}
+const outOf = c => { const o = c.getClientExtensionResults?.().prf?.results?.first; return o ? new Uint8Array(o) : null; };
+/** 叫出通行密钥。id 为空时让人自己选（新设备上还不知道是哪一把） */
+async function ask(id, ext) {
+  const challenge = rand(32);
+  try { const c = await navigator.credentials.get({ publicKey: { challenge, rpId: location.hostname, timeout: 120000, userVerification: 'required', ...(id && { allowCredentials: [{ type: 'public-key', id: bytes(id) }] }), extensions: ext } }); return { id: c.id, response: c.response, challenge, getClientExtensionResults: () => c.getClientExtensionResults?.() || {} }; } catch (e) { throw oops(e); }
 }
 /** 不支持加密的通行密钥：至少核对签名，确认是登记过的那把 */
 async function genuine(v, r, challenge) {
@@ -91,45 +103,62 @@ export async function checkKey(k) {
   if (!/^sk-[\w-]{20,400}$/.test(k)) throw new CloudError('bad_format');
   try { await api('/models', { method: 'GET', using: k }); } catch (e) { if (['openai_key', 'net', 'region'].includes(e.code)) throw e; } // 限制了权限的钥匙可能列不出模型，照样收下
 }
-/** 第一次：建一把通行密钥，把钥匙锁进保险箱 */
-export async function setup(k, password, again) {
-  if (!/^sk-[\w-]{20,400}$/.test(k)) throw new CloudError('bad_format'); const pw = password.normalize('NFC').trim();
+const SEED = enc.encode('n1-after account v2'); // 账号的通行密钥固定用这句来算：新设备在取到保险箱之前就要用
+const handle = g => join(new Uint8Array([2]), Uint8Array.from(g.match(/../g), x => parseInt(x, 16)));
+const gistOf = h => { const b = new Uint8Array(h || 0); return b[0] === 2 && b.length >= 11 && b.length <= 21 ? [...b.slice(1)].map(x => x.toString(16).padStart(2, '0')).join('') : ''; };
+let solo = false; // 这台设备的通行密钥不能加密：只好存在本机
+let there = null; // { g, has }：这个 gist 里是不是已经有账号
+/** 先问好，点按钮时就不用等 */
+export async function accountThere() { const g = linked()?.gist; if (!g) return false; if (there?.g !== g) there = { g, has: !!good(await getAccount(g)) }; return there.has; }
+/** 建通行密钥，把钥匙锁好。接了 GitHub 就是账号，没接就只存在这台设备。anew：旧账号作废，重新开 */
+export async function setup(k, password, again, anew) {
+  k ||= key; if (!/^sk-[\w-]{20,400}$/.test(k)) throw new CloudError('bad_format'); const pw = password.normalize('NFC').trim(), g = !solo && linked()?.gist || '';
   if (pw.length < 10 || new Set(pw).size < 4) throw new CloudError('weak'); if (password !== again) throw new CloudError('mismatch'); if (!window.PublicKeyCredential) throw new CloudError('no_passkey');
-  if (!made) {
-    const salt = rand(32), ext = evalOf(salt); let c;
-    try { c = await navigator.credentials.create({ publicKey: { challenge: rand(32), rp: { id: location.hostname, name: 'N1 之后' }, user: { id: rand(16), name: `N1 之后（${deviceName()}）`, displayName: `N1 之后（${deviceName()}）` }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: 120000, attestation: 'none',
+  if (g && !anew && (there?.g === g ? there.has : await accountThere())) throw new CloudError('has_account');
+  if (made?.g !== g) {
+    const salt = rand(32), ext = evalOf(g ? SEED : salt), name = g ? 'N1 之后' : `N1 之后（${deviceName()}）`; let c;
+    try { c = await navigator.credentials.create({ publicKey: { challenge: rand(32), rp: { id: location.hostname, name: 'N1 之后' }, user: { id: g ? handle(g) : rand(16), name, displayName: name }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: 120000, attestation: 'none',
       authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, extensions: ext } }); } catch (e) { throw oops(e); }
-    const x = c.getClientExtensionResults?.().prf, r = c.response; made = { v: 1, id: c.id, salt: b64u(salt), pk: b64u(r.getPublicKey()), alg: r.getPublicKeyAlgorithm(), able: !!(x?.enabled || x?.results?.first), out: x?.results?.first ? new Uint8Array(x.results.first) : null };
+    const x = c.getClientExtensionResults?.().prf, r = c.response; made = { g, id: c.id, salt: b64u(salt), pk: b64u(r.getPublicKey()), alg: r.getPublicKeyAlgorithm(), able: !!(x?.enabled || x?.results?.first), out: outOf(c) };
   }
-  const m = made, salt = bytes(m.salt); if (m.able && !m.out) m.out = await prove(m, evalOf(salt)); // 有的浏览器建的时候不给结果，要再验一次
-  await seal(m, k, password);
-}
-async function seal(m, k, password) {
+  const m = made; if (m.able && !m.out) m.out = await prove(m, evalOf(g ? SEED : bytes(m.salt))); // 有的浏览器建的时候不给结果，要再验一次
+  if (g) { if (!m.out) { solo = true; made = null; throw new CloudError('no_seal'); } const old = vault?.id; await sealAccount(m.id, g, m.out, k, password); there = { g, has: true }; if (old && old !== m.id) window.PublicKeyCredential.signalUnknownCredential?.({ rpId: location.hostname, credentialId: old }).catch(() => {}); return; } // 旧的那把从系统的列表里拿掉
   const iv = rand(12), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await kek(password, m.out, bytes(m.salt)), enc.encode(k));
-  const v = { v: 1, id: m.id, prf: !!m.out, salt: m.salt, iv: b64u(iv), ct: b64u(ct), name: deviceName(), ...(!m.out && { pk: m.pk, alg: m.alg }) };
+  await enter({ v: 1, id: m.id, prf: !!m.out, salt: m.salt, iv: b64u(iv), ct: b64u(ct), name: deviceName(), ...(!m.out && { pk: m.pk, alg: m.alg }) }, k);
+}
+/** 锁好，先放上 GitHub，成功了才换掉本机的 */
+async function sealAccount(id, g, out, k, password) {
+  const salt = rand(32), iv = rand(12), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await kek(password, out, salt), enc.encode(JSON.stringify({ o: k, t: linked().code.split('.')[1] })));
+  const v = { v: 2, id, g, salt: b64u(salt), iv: b64u(iv), ct: b64u(ct) }; await putAccount(v).catch(e => { throw e.kind === 'stop' ? e : new CloudError('gh_put'); }); await enter(v, k);
+}
+async function enter(v, k) {
   try { localStorage.setItem(VK, JSON.stringify(v)); } catch { throw new CloudError('full'); }
-  vault = v; key = k; made = null; await settle(); mark(); emit();
+  vault = v; key = k; made = proven = null; await settle(); mark(); emit();
 }
-/** 登录。有别的设备送来的保险箱时，先试着打开它，打得开才换上 */
+const openBox = async (v, password, out) => { try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(v.iv) }, await kek(password, out, bytes(v.salt)), bytes(v.ct))); } catch { throw new CloudError('bad_password'); } };
+/** 登录账号。返回 { v, out, o OpenAI 钥匙, t GitHub 钥匙 } */
+async function openAccount(password) {
+  const mine = isAccount() ? vault : null; let p = proven?.g && Date.now() - proven.t < 120000 && (!mine || mine.id === proven.id) ? proven : null;
+  if (!p) { const c = await ask(mine?.id, evalOf(SEED)), g = gistOf(c.response.userHandle) || mine?.g; if (!g) throw new CloudError('no_account'); p = { id: c.id, g, out: outOf(c), t: Date.now() }; if (!p.out) throw new CloudError('no_prf'); proven = p; }
+  let v = null; try { v = good(await getAccount(p.g)); } catch (e) { if (!mine) throw e; } v ||= mine; // 断网时用本机那份
+  if (!v) { proven = null; throw new CloudError('no_account'); }
+  if (v.id !== p.id) { proven = null; if (mine) { vault = null; try { localStorage.removeItem(VK); } catch { /* 忽略 */ } } throw new CloudError('moved'); }
+  let x; try { x = JSON.parse(await openBox(v, password, p.out)); } catch (e) { throw e.code ? e : new CloudError('bad_password'); }
+  return { v: { ...v, g: p.g }, out: p.out, ...x };
+}
+/** 登录。只存在这台设备的也走这里 */
 export async function unlock(password) {
-  const v = offered || vault; if (!v) throw new CloudError('signed_out'); if (!window.PublicKeyCredential) throw new CloudError('no_passkey'); const salt = bytes(v.salt);
-  let out = proven?.id === v.id && Date.now() - proven.t < 120000 ? proven.out : undefined;
-  if (out === undefined) { out = await prove(v, evalOf(salt)); if (v.prf && !out) throw new CloudError('no_prf'); proven = { id: v.id, out, t: Date.now() }; }
-  let k; try { k = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(v.iv) }, await kek(password, v.prf ? out : null, salt), bytes(v.ct))); } catch { throw new CloudError('bad_password'); }
-  if (!/^sk-[\w-]{20,400}$/.test(k)) throw new CloudError('bad_password');
-  if (v === offered) { try { localStorage.setItem(VK, JSON.stringify(v)); } catch { throw new CloudError('full'); } offered = null; }
-  vault = v; key = k; proven = null; await settle(); mark(); emit();
+  if (!window.PublicKeyCredential) throw new CloudError('no_passkey');
+  if (vault && !isAccount()) {
+    const v = vault; let out = proven?.id === v.id && Date.now() - proven.t < 120000 ? proven.out : undefined;
+    if (out === undefined) { out = await prove(v, evalOf(bytes(v.salt))); if (v.prf && !out) throw new CloudError('no_prf'); proven = { id: v.id, out, t: Date.now() }; }
+    const k = await openBox(v, password, v.prf ? out : null); if (!/^sk-[\w-]{20,400}$/.test(k)) throw new CloudError('bad_password'); return enter(v, k);
+  }
+  const a = await openAccount(password); await enter(a.v, a.o); const l = linked();
+  if (a.t && (l?.gist !== a.v.g || l.stop)) link(`${a.v.g}.${a.t}`).catch(e => console.warn('进度同步没有接上', e.message)); // 学习进度也一起接好
 }
-
-// —— 送到另一台设备：链接里是锁着的保险箱，没有通行密钥和密码打不开 ——
-export const shareUrl = () => vault?.prf ? `${location.origin}${location.pathname}#ai=${[vault.id, vault.salt, vault.iv, vault.ct].join('.')}` : '';
-export function grabKey() {
-  const m = /^#ai=([\w-]+)\.([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(location.hash); if (!m) return false;
-  const v = good({ v: 1, id: m[1], prf: true, salt: m[2], iv: m[3], ct: m[4], name: deviceName() }); if (canCloud && v && v.ct !== (vault || good(read(VK)))?.ct) offered = v;
-  history.replaceState(null, '', location.pathname + location.search + '#prefs'); return true;
-}
-export const offeredKey = () => !!offered;
-export const refuseKey = () => { offered = null; };
+/** 账号里换一把 OpenAI 钥匙（空着就不换），顺便记下现在用的 GitHub 钥匙。别的设备重新登录就会拿到 */
+export async function swapKey(k, password) { const a = await openAccount(password); if (linked()?.gist !== a.v.g) await link(`${a.v.g}.${a.t}`); await sealAccount(a.v.id, a.v.g, a.out, k || a.o, password); }
 
 // —— 向 OpenAI 发请求 ——
 // OpenAI 不支持这些地方，在那里用可能连累账号，所以先停下来；换了时区（人离开了）自动恢复

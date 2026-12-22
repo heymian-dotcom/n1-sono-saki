@@ -16,7 +16,7 @@ import { boot, canSync, grab, linked } from './sync.js';
 import { material } from './material.js';
 import { shadowActs } from './shadow.js';
 import { evidenceActs } from './evidence.js';
-import { bootKey, canCloud, grabKey, onCloud } from './key.js';
+import { bootKey, canCloud, onCloud } from './key.js';
 import { live, load } from './live.js';
 
 const VIEWS = { today, review, practice, quiz, compare, read, article, listen, write, talk: conv, story, words, log, prefs, material };
@@ -31,7 +31,7 @@ function paintView() {
   view.mount?.(); counts(); mark(); if (had && document.activeElement === document.body) $('#main').focus({ preventScroll: true });
 }
 async function route() {
-  const scanned = grab() || grabKey() || pending; pending = false;
+  const scanned = grab() || pending; pending = false;
   const [n, arg] = parse(), v = VIEWS[n], t = ++turn;
   if (view && view !== v) { view.leave?.(); hush(); }
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -77,7 +77,7 @@ let day = dayOf(); document.addEventListener('visibilitychange', () => { if (!do
 const use = n => { try { return window.claude?.use ? Promise.resolve(window.claude.use(n)).catch(() => null) : Promise.resolve(null); } catch { return Promise.resolve(null); } };
 async function start(kept) {
   $('#sync').addEventListener('click', () => { if (name === 'prefs') scrollTo(0, 0); }); $('#sheet').addEventListener('close', () => hush());
-  pending = grab() || grabKey(); // 趁词库还没下载，先把地址栏里的连接码收起来
+  pending = grab(); // 趁词库还没下载，先把地址栏里的连接码收起来
   document.body.classList.toggle('cloud', canCloud);
   let s = kept && kept.drafts ? kept : null; try { s ||= JSON.parse(sessionStorage.getItem('n1-live') || 'null'); } catch { /* 没有就从头来 */ }
   Object.assign(live, structuredClone(s || {})); live.drafts ||= {};

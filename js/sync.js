@@ -33,6 +33,16 @@ async function call(path, { method = 'GET', body, tag, key, keep } = {}) {
   if (SAY[no] && no !== 'rate') throw new Fail('stop', SAY[no][at]);
   throw new Fail('rate', SAY.rate[at]);
 }
+// —— 账号：锁着的 OpenAI 钥匙也放在同一个 gist 里（见 key.js）——
+const ACCOUNT = 'account.json';
+/** 放上去。要先接好 GitHub */
+export async function putAccount(v) { await call('/' + cfg.g, { method: 'PATCH', body: files({ [ACCOUNT]: JSON.stringify(v, null, 1) }) }); }
+/** 取下来；没有就返回 null。新设备还没有 GitHub 钥匙，凭编号也读得到 */
+export async function getAccount(g) {
+  let r; try { r = await fetch(API + '/' + g, { cache: 'no-store', signal: AbortSignal.timeout?.(20000), headers: { Accept: 'application/vnd.github+json', ...(cfg?.g === g && !stop && { Authorization: `Bearer ${cfg.t}` }) } }); } catch { throw new Fail('net', '连不上 GitHub，检查一下网络再试。'); }
+  if (r.status === 404) return null; if (!r.ok) throw new Fail('rate', 'GitHub 暂时没有应答，过一会儿再试。');
+  try { return JSON.parse((await r.json()).files?.[ACCOUNT]?.content || 'null'); } catch { return null; }
+}
 /** 取出 gist 里每台设备的记录 */
 async function parts(gist, at = 0) {
   const out = [];

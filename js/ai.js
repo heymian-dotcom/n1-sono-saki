@@ -19,7 +19,7 @@ const MSG = {
 // 网页版会遇到的
 const CLOUD = {
   signed_out: '还没有登录，或登录过期了。到设置里登录一次。', region: '你现在所在的地区不在 OpenAI 的支持名单里。为了不连累你的账号，AI 功能先停用，回到支持的地区会自动恢复。',
-  openai_key: 'OpenAI 不认你的钥匙了，可能已被删除。到设置里换一把新的。', insufficient_permissions: '这把钥匙的权限不够。到 OpenAI 后台把它的权限改成 All，或换一把。', missing_scope: '这把钥匙的权限不够。到 OpenAI 后台把它的权限改成 All，或换一把。',
+  openai_key: 'OpenAI 不认你的钥匙了，可能已被删除。在别的设备换过钥匙的话，到设置里上锁再登录一次；不然就换一把新的。', insufficient_permissions: '这把钥匙的权限不够。到 OpenAI 后台把它的权限改成 All，或换一把。', missing_scope: '这把钥匙的权限不够。到 OpenAI 后台把它的权限改成 All，或换一把。',
   blocked: 'OpenAI 拒绝了这次请求，没有说原因。常见的是余额用完了、花费到上限了，或者账号还不能用这个模型。到 OpenAI 后台看一下。',
   model_not_found: '你的 OpenAI 账号暂时用不了这个模型。', too_long: '这次写得太长，没写完。把内容分短一点再试。', context_length_exceeded: '内容太长了，删掉一些再试。', too_big: '文件太大了，分短一点再试。', audio_too_large: '录音太长了，分短一点再试。',
   server_error: 'OpenAI 那边出了点问题，稍后再试。', rate_limit_exceeded: '问得太频繁了，过一会儿再试。',
