@@ -1,3 +1,4 @@
+import { canCloud } from './key.js';
 import { $, html, put, toast, hideToast, uid, ago } from './dom.js';
 import { store, saveItem, dropItem, tally } from './store.js';
 import { talk, sayBtn } from './words.js';
@@ -52,7 +53,7 @@ export const write = {
       const w = W(), x = byId(w.id[w.tab]); if (said && mic.later) { b.disabled = true; const why = await mic.stop(); b.disabled = false; if (!['completed', 'silent'].includes(why) || location.hash !== '#write' || byId(W().id[W().tab]) !== x) return; } // 等口述的内容写进来
       const text = $('#wIn').value.trim(); if (!text) return $('#wIn').focus(); mic.stop();
       const here = () => location.hash === '#write' && W().id[W().tab] === x.id && $('#wOut');
-      b.disabled = true; put($('#wOut'), html`<p class="think">${AI} 正在拿红笔看……长文章要等上半分钟左右。</p>`); $('#wOut').scrollIntoView({ block: 'center' });
+      b.disabled = true; put($('#wOut'), html`<p class="think">${AI} 正在拿红笔看……${canCloud ? '想得很细，可能要一两分钟。' : '长文章要等上半分钟左右。'}</p>`); $('#wOut').scrollIntoView({ block: 'center' });
       try {
         const f = await correct({ task: brief(x), text }); w.f[x.id] = { text, f }; if (x.type !== 's') w.open[x.id] = true; keepNote(x, text, f);
         if (!here()) return toast(`批改好了：${(x.type === 'h' ? x.zh : x.type === 'k' ? x.sit : x.t).slice(0, 14)}……`);
@@ -110,7 +111,7 @@ export const conv = {
     hang(_, b) { b.disabled = true; b.textContent = '正在挂断……'; call?.end(); }, mute(_, b) { const m = call?.mute(); b.setAttribute('aria-pressed', String(!!m)); b.textContent = m ? '已静音，点一下恢复' : '静音'; },
     playMine(at) { const a = conv.el ||= new Audio(); if (tape?.of !== T()) return toast('录音只在刚谈完时保留'); hush(); if (a.src !== tape.url) a.src = tape.url; a.currentTime = Math.max(0, +at - .5); a.paused || +at ? a.play().catch(() => toast('没能播放')) : a.pause(); },
     async voiceDeb(_, b) {
-      const t = T(), s = scene(), msg = x => { if ($('#cMsg') && T() === t) $('#cMsg').textContent = x; }; b.disabled = true; msg('AI 正在回看整段对话，并听你的录音……大约一分钟。');
+      const t = T(), s = scene(), msg = x => { if ($('#cMsg') && T() === t) $('#cMsg').textContent = x; }; b.disabled = true; msg('AI 正在回看整段对话，并听你的录音……要几分钟，可以先去做别的。');
       const turns = t.turns, [d, v] = await Promise.allSettled([debrief(s, turns), tape?.of === t && tape.blob?.size > 3000 ? voiceReview({ scene: s, turns, mine: tape.blob }) : Promise.resolve(null)]);
       if (d.status === 'rejected') { if ($('#cEnd') && T() === t) $('#cEnd').disabled = false; return msg(aiError(d.reason)); }
       t.deb = neat(d.value); t.vr = v.value || null; saveItem('notes', 't' + uid(), { kind: 'talk', ref: t.id || 'own', t: s.t, turns, f: t.deb, ...(t.vr && { v: t.vr }), at: Date.now() }); tally({ t: { 对话: [1, 1] } });

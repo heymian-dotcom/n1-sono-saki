@@ -1,3 +1,4 @@
+import { canCloud } from './key.js';
 import { $, html, put, shuffle } from './dom.js';
 import { store, strength, tally } from './store.js';
 import { get, sayBtn } from './words.js';
@@ -19,7 +20,7 @@ export const story = {
   mount() { document.querySelectorAll('[data-gap]').forEach(e => { e.onchange = () => { live.story.ans[e.dataset.gap] = e.value || null; }; }); },
   acts: {
     async make(_, b) {
-      const w = shuffle(weak()).slice(0, 7); b.disabled = true; $('#sMsg').textContent = `${AI} 正在构思……大约半分钟。`;
+      const w = shuffle(weak()).slice(0, 7); b.disabled = true; $('#sMsg').textContent = `${AI} 正在构思……${canCloud ? '可能要一两分钟' : '大约半分钟'}。`;
       try { const r = await weakStory(w), text = String(r.text || ''), keys = [...text.matchAll(/\{([^{}]+)\}/g)].map(m => m[1]); if (keys.length < 3) throw { code: 'invalid_json' }; live.story = { title: String(r.title || ''), text, zh: String(r.zh || ''), keys, bank: shuffle([...new Set(keys)]), ans: keys.map(() => null) }; if (location.hash === '#story') story.draw(); }
       catch (e) { if ($('#sMsg')) { $('#sMsg').textContent = aiError(e); b.disabled = false; } }
     },

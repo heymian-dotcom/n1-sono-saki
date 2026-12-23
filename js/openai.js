@@ -1,12 +1,18 @@
 import { api, signedIn } from './key.js';
-// 用你自己的 OpenAI 账号。网页直接连 OpenAI，中间没有别的服务器。每件事用哪种模型在这里定：先用排在前面的，账号里没有就用下一个。
-const MODELS = {
-  best: ['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.2-sol'], // 批改、讲解、诊断、看图、上网查
-  ear: ['gpt-6.3-astra'],                                                  // 听录音：目前只有它听得懂声音
-  quick: ['gpt-6.2-sol', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna'],        // 打字对话，要快
-  live: ['gpt-live-1.2', 'gpt-live-1.1'],                                  // 实时语音对话
-  speech: ['gpt-audio-1.5'],                                               // 朗读
+import { store } from './store.js';
+// 用你自己的 OpenAI 账号。网页直接连 OpenAI，中间没有别的服务器。
+// 能用 GPT-6.3 的事全部用它，不退到别的模型。实时通话、出声、听写它做不了，用各自最好的专用模型。
+const TOP = ['gpt-6.3-astra'], MODELS = {
+  best: TOP, ear: TOP, quick: TOP,         // 批改、讲解、诊断、看图、上网查；听录音；打字对话
+  live: ['gpt-live-1.2', 'gpt-live-1.1'],  // 实时语音对话
+  speech: ['gpt-audio-1.5'],               // 朗读
 };
+/** 想多深：默认每件事都开到最高的 max；设置里可以改成按事情轻重来（各处写的 effort） */
+const depth = effort => store.prefs.depth === 'fast' ? effort : 'max';
+let waiting = 0, lock = null; // 想得深要等几分钟，等的时候别让手机自动锁屏，一锁连接就断
+const awake = async () => { if (!waiting || document.hidden || lock && !lock.released) return; try { lock = await navigator.wakeLock?.request('screen'); if (!waiting) lock?.release(); } catch { /* 不支持就算了 */ } };
+document.addEventListener('visibilitychange', awake);
+const hold = async f => { waiting++; awake(); try { return await f(); } finally { if (!--waiting) { lock?.release?.().catch(() => {}); lock = null; } } };
 let have = null, noFast = false; const gone = new Set();
 /** 账号里有哪些模型；取不到就当全都有，用的时候再说 */
 const list = async () => { if (!have) have = api('/models', { method: 'GET' }).then(r => r.json()).then(j => new Set((j.data || []).map(m => m.id))).catch(() => { have = null; return new Set(); }); return have; };
@@ -38,10 +44,10 @@ const fail = (code, detail) => Object.assign(new Error(code), { code, detail });
  * domains：允许上网搜索，并只搜这些网站；onSeen(网址[])：它实际查看过的网页；onText({text})：边写边给。返回文字，或按 schema 解析好的对象
  */
 export async function respond({ input, schema, level = 'best', effort = 'medium', domains, onSeen, onText, signal, max }) {
-  return withModel(level, async model => {
-    const body = { model, stream: true, store: false, reasoning: { effort }, input: typeof input === 'string' ? [{ role: 'user', content: input }] : input, max_output_tokens: max || 24000,
+  return hold(() => withModel(level, async model => {
+    const body = { model, stream: true, store: false, reasoning: { effort: depth(effort) }, input: typeof input === 'string' ? [{ role: 'user', content: input }] : input, max_output_tokens: max || 128000,
       ...(schema && { text: { format: { type: 'json_schema', name: 'answer', strict: true, schema } } }),
-      ...(domains ? { tools: [{ type: 'web_search', filters: { allowed_domains: domains }, user_location: { type: 'approximate', country: 'JP' }, search_context_size: 'high' }], include: ['web_search_call.action.sources'], max_tool_calls: 40 } : !noFast && { service_tier: 'fast' }) };
+      ...(domains && { tools: [{ type: 'web_search', filters: { allowed_domains: domains }, user_location: { type: 'approximate', country: 'JP' }, search_context_size: 'high' }], include: ['web_search_call.action.sources'], max_tool_calls: 100 }), ...(!noFast && { service_tier: 'fast' }) };
     let r;
     try { r = await api('/responses', { body, signal }); }
     catch (e) { if (!body.service_tier || e.status !== 400 || !/service_tier|fast/i.test(`${e.param} ${e.detail}`)) throw e; noFast = true; delete body.service_tier; r = await api('/responses', { body, signal }); }
@@ -62,7 +68,7 @@ export async function respond({ input, schema, level = 'best', effort = 'medium'
     if (!text.trim()) throw fail('empty_completion');
     onSeen?.((end.response?.output || []).filter(o => o.type === 'web_search_call').flatMap(o => [o.action?.url, ...(o.action?.sources || []).map(x => x.url)]).filter(Boolean));
     if (!schema) return text; try { return JSON.parse(text); } catch { throw fail('invalid_json'); }
-  });
+  }));
 }
 /** 录音转成文字，照实写，不替人改错 */
 export async function transcribe(blob, { hint = '', words = [], signal } = {}) {

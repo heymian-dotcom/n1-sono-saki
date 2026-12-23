@@ -10,7 +10,7 @@ import { next, interval, recall } from './fsrs.js';
 const KEY = 'n1-after.v1';
 export const DEFAULTS = {
   newPerDay: 12, cap: 150, keep: 0.9, level: 'mix', input: 'type', def: 'zh', auto: false, voice: 'auto', rate: 1,
-  furi: false, vert: false, decks: { wago: 2, kango: 2, katakana: 1, kanyou: 2, yoji: 1, keiyou: 2, onoma: 1, doukei: 2, nandoku: 1, bunpou: 2, own: 3 }, u: 0, wipeAt: 0,
+  furi: false, vert: false, decks: { wago: 2, kango: 2, katakana: 1, kanyou: 2, yoji: 1, keiyou: 2, onoma: 1, doukei: 2, nandoku: 1, bunpou: 2, own: 3 }, depth: 'max', u: 0, wipeAt: 0,
 };
 export const store = { prefs: structuredClone(DEFAULTS), cards: {}, log: {}, own: {}, notes: {}, pend: { own: {}, notes: {} }, gone: { own: {}, notes: {} }, seen: {}, base: {}, joined: 0, who: '', dev: uid(), sync: 'wait', why: '', lsBad: false };
 const LISTS = ['own', 'notes'];

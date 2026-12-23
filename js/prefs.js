@@ -103,7 +103,8 @@ export const prefs = {
   render() {
     const p = store.prefs, v = voiceInfo();
     return html`<div class="band narrow"><h1>设置</h1>
-      ${canCloud ? html`<section class="set" id="ai"><h2>AI 老师</h2><div id="aiBox" class="set0">${aiView()}</div></section>` : ''}
+      ${canCloud ? html`<section class="set" id="ai"><h2>AI 老师</h2><div id="aiBox" class="set0">${aiView()}</div>
+        <label>AI 想多深<select id="pQ" data-p="depth">${[['max', '拉满，每件事都想到最深'], ['fast', '看事情轻重，回得快']].map(([a, b]) => opt(a, b, p.depth))}</select></label><p class="note">两种都用 GPT-6.3。拉满时答得最细，但打字对话每句也要等得久一点；嫌慢就换另一种。</p></section>` : ''}
       ${canSync ? html`<section class="set"><h2>多设备同步</h2><div id="syncBox" class="set0">${syncView()}</div></section>` : ''}
       <section class="set"><h2>每天的量</h2>
         <label>每天新词<select id="pN" data-p="newPerDay">${[0, 5, 8, 12, 16, 20, 30, 50].map(n => opt(n, `${n} 个`, p.newPerDay))}</select></label>

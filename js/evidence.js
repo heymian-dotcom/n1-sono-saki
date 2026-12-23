@@ -18,7 +18,7 @@ const list = (items, bad) => html`<ul class="ex">${items.map(x => { const i = x.
   <p class="src"><a href="${jump(x.url, x.j)}" target="_blank" rel="noopener"><span lang="ja">${x.site}「${x.title}」</span></a>${x.date ? html`<span>${x.date}</span>` : ''}</p>${x.note ? html`<p class="note">${talk(x.note)}</p>` : ''}</li>`; })}</ul><p class="note">这些句子由 AI 分两次打开原网页抄录，两次一字不差。点标题会跳到网页里那一句，可以自己核对。</p>${bad ? html`<p class="note">另有 ${bad} 句两次抄的对不上，或没能再打开，没有列出来。</p>` : ''}`;
 export const evidenceBox = html`<section class="tryit cloud-only ai-only"><h3>网上的真实用例</h3><p class="note">从报纸、杂志、官方网站里找，附上原网页，点开就跳到那一句。</p><div class="row"><button class="btn" data-act="evidence">查一查</button></div><div id="evOut"></div></section>`;
 /** 以前查过的直接显示 */
-const busy = new Set(), WAIT = html`<p class="think">正在翻报纸和网站……大约要一分钟。可以先看别的词，查到会留在这里。</p>`;
+const busy = new Set(), WAIT = html`<p class="think">正在翻报纸和网站……要几分钟。可以先看别的词，查到会留在这里。</p>`;
 export async function showEvidence(id) { if (busy.has(id)) { $('[data-act=evidence]').disabled = true; put($('#evOut'), WAIT); return; } const m = await recall('uses:' + id); if (m && $('#sheet').dataset.id === id && $('#evOut')) { const j = await m.json(); put($('#evOut'), list(j.ok, 0)); const b = $('[data-act=evidence]'); if (b) b.textContent = '再查一批'; } }
 export const evidenceActs = {
   async evidence(_, b) {
