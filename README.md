@@ -12,15 +12,20 @@
 
 本地试用：在这个目录运行 `python3 -m http.server`，打开 http://localhost:8000 。
 
-## AI 功能（自己的 OpenAI 账号）
+## AI 功能（自己的 Claude 和 OpenAI 账号）
 
-放在 claude.ai 里时，批改和对话用 Claude。放在普通网站上（包括 GitHub Pages）时，用你自己的 OpenAI 账号：批改、追问、实时语音对话、听录音讲评发音、口述、查网上的真实用例（分两次打开原网页抄录，对得上才列出）、精读自己带来的文字／网页／照片、根据学习记录诊断弱点。
+放在 claude.ai 里时，批改和对话用你的 Claude 额度。放在普通网站上（包括 GitHub Pages）时，用你自己的 API 账号，网页直接连：
 
-设置方法：在网页的「设置 → AI 老师」里开一个账号。只做一次：贴自己的 OpenAI 钥匙（先在 OpenAI 后台设好每月花费上限），接上自己的 GitHub，定一个登录密码，建一把通行密钥。之后在任何设备上用密码和通行密钥登录，OpenAI 钥匙和学习进度就会自动过去。没有别的服务器，网页直接连 OpenAI。
+- Claude Opus 5.6（`js/claude.js`，官方 SDK 打包在 `js/vendor/anthropic.js`）：批改、追问、打字对话与复盘、弱词短文、精读自己带来的文字／网页／照片、查网上的真实用例（拿取回来的网页原文逐字比对，对不上的不列）、根据学习记录诊断弱点。
+- OpenAI（`js/openai.js`）：实时语音对话、听录音讲评发音、口述、AI 朗读。Claude 听不了声音，所以这几项要有 OpenAI 钥匙。
 
-网页和这个仓库里都没有钥匙。两把钥匙加密后放在自己 GitHub 的一个不公开列出的 gist 里（`account.json`，`js/key.js`），gist 的编号记在通行密钥里。知道 gist 网址的人看得到这份文件，但加密用的钥匙由通行密钥算出的结果（WebAuthn PRF）和密码（PBKDF2）合起来推出，少一样就解不开。登录后七天没用会自动上锁。不接 GitHub 时，钥匙只存在那台设备。忘了密码或丢了通行密钥就打不开，要重新开一个账号。
+只有一把钥匙也能用；只有 OpenAI 时，文字类由 GPT-6.3 代做。默认每件事都想到最深（`max`），设置里可以改。
 
-同一个 `github.io` 账号下的网页共用浏览器存储，别在那里放不信任的代码。OpenAI 不支持的地区里，AI 功能会自动停用。
+设置方法：在网页的「设置 → AI 老师」里开一个账号。只做一次：贴自己的 Claude 钥匙和 OpenAI 钥匙（先在各自的后台设好花费上限），接上自己的 GitHub，定一个登录密码，建一把通行密钥。之后在任何设备上用密码和通行密钥登录，钥匙和学习进度就会自动过去。没有别的服务器。
+
+网页和这个仓库里都没有钥匙。钥匙加密后放在自己 GitHub 的一个不公开列出的 gist 里（`account.json`，`js/key.js`），gist 的编号记在通行密钥里。知道 gist 网址的人看得到这份文件，但加密用的钥匙由通行密钥算出的结果（WebAuthn PRF）和密码（PBKDF2）合起来推出，少一样就解不开。登录后七天没用会自动上锁。不接 GitHub 时，钥匙只存在那台设备。忘了密码或丢了通行密钥就打不开，要重新开一个账号。
+
+同一个 `github.io` 账号下的网页共用浏览器存储，别在那里放不信任的代码。Claude 和 OpenAI 不支持的地区里，AI 功能会自动停用。
 
 ## 学习记录与同步
 
@@ -37,4 +42,4 @@
 
 中文翻译、解说、设问与错误选项由 AI 撰写并核对。只有三处日语不是引文，是为练习编写的：敬语改写的原句与参考说法、对话练习的场景与常用句、作文的题目与提示。
 
-读音核对用 JMdict（EDRDG，CC BY-SA 4.0）；声调来自 Uros O. 的 Kanjium（CC BY-SA 4.0）；内置朗读由 Open JTalk 与 MMDAgent 的 Mei 声库（CC BY 3.0）合成。二维码用 lean-qr（MIT）生成。
+读音核对用 JMdict（EDRDG，CC BY-SA 4.0）；声调来自 Uros O. 的 Kanjium（CC BY-SA 4.0）；内置朗读由 Open JTalk 与 MMDAgent 的 Mei 声库（CC BY 3.0）合成。二维码用 lean-qr（MIT）生成；Claude 的连接用 @anthropic-ai/sdk（MIT）。

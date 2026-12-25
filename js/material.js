@@ -46,9 +46,9 @@ export const material = {
       else { images = pics; if (!images.length) return bad('先拍一张或选一张照片。'); }
       ctl = new AbortController(); busy = true; material.draw(); let err = '', ok = false;
       try {
-        const d = await studyText({ text, images, url, signal: ctl.signal }), id = 'm' + uid();
+        const pages = [], d = await studyText({ text, images, url, onPages: l => pages.push(...l), signal: ctl.signal }), id = 'm' + uid();
         if (url && !d.opened) throw { say: '这个网页没能读到正文，可能要登录，或者网站不让读。可以改成贴文字或拍照。' };
-        saveItem('notes', id, { kind: 'mat', ref: 'mat', t: d.title || '材料', at: Date.now(), d: { ...d, text: (images.length ? d.text : text).slice(0, 8000), url } });
+        saveItem('notes', id, { kind: 'mat', ref: 'mat', t: d.title || '材料', at: Date.now(), d: { ...d, text: (images.length ? d.text : text || pages.map(p => p.text).sort((a, b) => b.length - a.length)[0] || '').slice(0, 8000), url } });
         tally({ t: { 材料: [1, 1] } }); m.id = id; pics = []; live.drafts.mat = live.drafts.matU = ''; ok = true;
       } catch (e) { err = e?.say ?? aiError(e); }
       busy = false; ctl = null; if (location.hash === '#material') { material.draw(); if (ok) scrollTo(0, 0); else bad(err); } else if (ok || err) toast(ok ? '材料读好了，回到「读自己的」看' : `材料没有读成：${err}`);

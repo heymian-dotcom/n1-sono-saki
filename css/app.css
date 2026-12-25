@@ -41,7 +41,7 @@ input:not([type=checkbox],[type=file]),select,textarea{width:100%;min-height:44p
 textarea[lang=ja],input[lang=ja]{font-size:18px}textarea{resize:vertical;line-height:1.7;display:block}
 input::placeholder,textarea::placeholder{color:var(--sub);opacity:.75}
 [hidden]{display:none!important}
-body:not(.has-voice) .say,body.has-voice .no-voice,body:not(.has-ai) .ai-only,body:not(.no-ai) .no-ai-only,body:not(.has-mic) .mic-only,body.voice-off .voice-only,body:not(.cloud) .cloud-only{display:none!important}
+body:not(.has-voice) .say,body.has-voice .no-voice,body:not(.has-ai) .ai-only,body:not(.no-ai) .no-ai-only,body:not(.has-mic) .mic-only,body:not(.has-ear) .ear-only,body.voice-off .voice-only,body:not(.cloud) .cloud-only{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* 顶栏；手机上导航沉到底部 */

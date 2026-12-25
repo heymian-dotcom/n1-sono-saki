@@ -1,27 +1,28 @@
-import { api, signedIn } from './key.js';
+import { api, openaiKey } from './key.js';
 import { store } from './store.js';
 // 用你自己的 OpenAI 账号。网页直接连 OpenAI，中间没有别的服务器。
-// 能用 GPT-6.3 的事全部用它，不退到别的模型。实时通话、出声、听写它做不了，用各自最好的专用模型。
+// 有 Claude 钥匙时，文字、看图、上网归 Claude（claude.js），这里只管听和说；没有时，能用 GPT-6.3 的事全部用它，不退到别的模型。实时通话、出声、听写它做不了，用各自最好的专用模型。
 const TOP = ['gpt-6.3-astra'], MODELS = {
   best: TOP, ear: TOP, quick: TOP,         // 批改、讲解、诊断、看图、上网查；听录音；打字对话
   live: ['gpt-live-1.2', 'gpt-live-1.1'],  // 实时语音对话
   speech: ['gpt-audio-1.5'],               // 朗读
 };
 /** 想多深：默认每件事都开到最高的 max；设置里可以改成按事情轻重来（各处写的 effort） */
-const depth = effort => store.prefs.depth === 'fast' ? effort : 'max';
+export const depth = effort => store.prefs.depth === 'fast' ? effort : 'max';
 let waiting = 0, lock = null; // 想得深要等几分钟，等的时候别让手机自动锁屏，一锁连接就断
 const awake = async () => { if (!waiting || document.hidden || lock && !lock.released) return; try { lock = await navigator.wakeLock?.request('screen'); if (!waiting) lock?.release(); } catch { /* 不支持就算了 */ } };
 document.addEventListener('visibilitychange', awake);
-const hold = async f => { waiting++; awake(); try { return await f(); } finally { if (!--waiting) { lock?.release?.().catch(() => {}); lock = null; } } };
+export const hold = async f => { waiting++; awake(); try { return await f(); } finally { if (!--waiting) { lock?.release?.().catch(() => {}); lock = null; } } };
 let have = null, noFast = false; const gone = new Set();
 /** 账号里有哪些模型；取不到就当全都有，用的时候再说 */
 const list = async () => { if (!have) have = api('/models', { method: 'GET' }).then(r => r.json()).then(j => new Set((j.data || []).map(m => m.id))).catch(() => { have = null; return new Set(); }); return have; };
 /** 换了钥匙：重新看账号里有哪些模型 */
 export const freshModels = () => { have = null; gone.clear(); };
 /** 每件事现在会用哪个模型；账号里没有就是空的。列不出来时返回 null */
-export async function abilities() { const h = await list(); return h.size ? Object.fromEntries(Object.entries(MODELS).map(([k, l]) => [k, l.find(m => h.has(m)) || ''])) : null; }
+export async function abilities() { if (!earOn()) return null; const h = await list(); return h.size ? Object.fromEntries(Object.entries(MODELS).map(([k, l]) => [k, l.find(m => h.has(m)) || ''])) : null; }
 async function choose(kind) { const h = await list(), l = MODELS[kind].filter(m => !gone.has(m)); return l.find(m => h.has(m)) || l[0] || MODELS[kind][0]; }
-export const aiOn = () => signedIn();
+/** 有 OpenAI 钥匙，能听能说 */
+export const earOn = () => !!openaiKey();
 
 const missing = e => e?.code === 'model_not_found' || e?.status === 404 || e?.status === 403 && /model/i.test(e?.detail || '');
 /** 模型用不了就换下一个再试 */

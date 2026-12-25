@@ -1,11 +1,11 @@
 import { $, html, put, toast } from './dom.js';
-import { pronounce, aiError, aiReady } from './ai.js';
+import { pronounce, aiError, earReady } from './ai.js';
 import { canRecord, record, micError } from './record.js';
 import { say, hush, clipOf, speaking } from './voice.js';
 import { talk } from './words.js';
 import { tally } from './store.js';
 // 跟读：念一句，让 AI 听着录音指出拍数、声调、音色的问题
-export const shadowBtn = (t, kana) => canRecord ? html`<button class="mike ai-only" data-act="shadowOpen" data-arg="${t}" ${kana ? html`data-kana="${kana}"` : ''} aria-label="跟读，听发音讲评"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3V12a3 3 0 0 0 6 0V6.5a3 3 0 0 0-3-3z"/><path class="w" d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21M9 21h6"/></svg></button>` : '';
+export const shadowBtn = (t, kana) => canRecord ? html`<button class="mike ear-only" data-act="shadowOpen" data-arg="${t}" ${kana ? html`data-kana="${kana}"` : ''} aria-label="跟读，听发音讲评"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3V12a3 3 0 0 0 6 0V6.5a3 3 0 0 0-3-3z"/><path class="w" d="M6 11.5a6 6 0 0 0 12 0M12 17.5V21M9 21h6"/></svg></button>` : '';
 let st = null; // { text, kana, rec, mine, url, res, busy }
 const box = () => $('#shadow') || document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'shadow', ariaLabel: '跟读' }));
 const SCORE = [['beat', '拍'], ['pitch', '声调'], ['sound', '音色'], ['flow', '停顿语调']];
@@ -26,7 +26,7 @@ const view = () => {
 };
 const draw = () => { const d = box(), had = !d.open || d.contains(document.activeElement) || document.activeElement === document.body; put(d, view()); if (!d.open) d.showModal(); if (had) $('#shRec').focus({ preventScroll: true }); };
 const drop = () => { st?.rec?.stop(); if (st?.url) URL.revokeObjectURL(st.url); st?.ctl?.abort(); st = null; hush(); shadowActs.el?.pause(); };
-export function openShadow(text, kana = '') { if (!aiReady()) return toast('先到设置里登录 AI'); drop(); st = { text: text.replace(/[{}]/g, ''), kana }; box().onclose = drop; draw(); }
+export function openShadow(text, kana = '') { if (!earReady()) return toast('跟读要听声音：先到设置里登录，并加上 OpenAI 钥匙'); drop(); st = { text: text.replace(/[{}]/g, ''), kana }; box().onclose = drop; draw(); }
 export const shadowActs = {
   shadowOpen: (t, b) => openShadow(t, b.dataset.kana), shadowClose: () => box().close(),
   shadowRef: () => { shadowActs.el?.pause(); return speaking() === 'ref' ? hush() : say(st.text, { id: 'ref' }).catch(e => { if (e?.code !== 'stopped') toast('没能播放示范'); }); },

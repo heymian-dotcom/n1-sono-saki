@@ -1,7 +1,7 @@
 import { store } from './store.js';
 import { hash, toast } from './dom.js';
 import { load } from './live.js';
-import { speech, transcribe, aiOn } from './openai.js';
+import { speech, transcribe, earOn } from './openai.js';
 import { canCloud, onCloud } from './key.js';
 import { canRecord, record, route } from './record.js';
 import { recall, keep as store2 } from './memo.js';
@@ -40,13 +40,13 @@ export const voiceOff = () => denied && !voices().length;
 const ja = () => !langs || langs.includes('ja');
 /** 能用的声音，按优先顺序 */
 export function voices() {
-  const have = { claude: !!T, system: sys.length > 0, pack: !!pack, ai: aiOn() };
+  const have = { claude: !!T, system: sys.length > 0, pack: !!pack, ai: earOn() };
   if (denied) return ['system', 'pack'].includes(store.prefs.voice) && have[store.prefs.voice] ? [store.prefs.voice] : [];
   const auto = T && ja() && !owned ? ['pack', 'claude', 'system'] : ['pack', 'ai', 'system', 'claude'];
   return [store.prefs.voice, ...auto].filter((v, i, a) => have[v] && a.indexOf(v) === i);
 }
 export const canSpeak = () => voices().length > 0;
-export const voiceInfo = () => ({ ai: aiOn(), claude: !!T, system: sys.map(v => v.name), pack: !!pack, tried });
+export const voiceInfo = () => ({ ai: earOn(), claude: !!T, system: sys.map(v => v.name), pack: !!pack, tried });
 export function paint() { document.body?.classList.toggle('has-voice', canSpeak()); document.body?.classList.toggle('has-mic', mic.ok); emit({}); }
 
 const clean = s => s.replace(/[{}〜~]/g, '');
@@ -161,7 +161,7 @@ export async function clipOf(text) { const c = pack?.get(key({ text: clean(text)
 
 // —— 口述输入（日语）——
 export const mic = {
-  get ok() { return !!dic || canRecord && aiOn(); },
+  get ok() { return !!dic || canRecord && earOn(); },
   /** 必须直接在点击里调用。onText(完整文字, 是否已定稿) */
   start(onText, onEnd) {
     if (!dic) return listen(onText, onEnd);

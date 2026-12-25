@@ -2,7 +2,7 @@ import { canCloud } from './key.js';
 import { $, html, put, toast, hideToast, uid, ago } from './dom.js';
 import { store, saveItem, dropItem, tally } from './store.js';
 import { talk, sayBtn } from './words.js';
-import { AI, correct, chat, opening, debrief, voiceReview, aiReady, aiError, noAI } from './ai.js';
+import { AI, correct, chat, opening, debrief, voiceReview, earReady, aiError, noAI } from './ai.js';
 import { canCall, startCall } from './call.js';
 import { micError } from './record.js';
 import { scores } from './shadow.js';
@@ -100,12 +100,12 @@ export const conv = {
       ${!ctl && !t.voice && t.turns[t.turns.length - 1]?.me && !t.deb ? html`<p><button class="lnk ai-only" data-act="resend">对方还没回，重新发送</button></p>` : ''}
       ${t.deb ? html`<section class="deb"><h2>复盘</h2><p class="lead2">${talk(t.deb.sum)}</p>${t.deb.edits.length ? reasons(t.deb.edits) : ''}${t.deb.lines.length ? html`<h4>母语者会这么说</h4>${t.deb.lines.map(l => html`<p>${l.zh}</p><p class="better" lang="ja">${l.j}${sayBtn(l.j)}</p>`)}` : ''}${t.vr ? voiceView(t) : ''}<div class="row"><button class="btn main" data-act="replay">再谈一次</button><button class="btn line" data-act="quit">换场景</button></div></section>`
       : t.call ? '' : t.voice ? html`<div class="row"><button class="btn main" data-act="voiceDeb" id="cEnd" ${t.turns.some(x => x.me) ? '' : html`disabled`}>让 AI 复盘</button>${tape?.of === t ? html`<button class="btn line" data-act="playMine" data-arg="0">听自己的录音</button>` : ''}<button class="btn line" data-act="replay">重新谈</button></div><p id="cMsg" class="note" aria-live="polite">${t.turns.some(x => x.me) ? '' : '这次没有听到你说话。'}</p>`
-      : html`${canCall && !t.turns.length ? html`<section class="offer ai-only"><h3>开口谈</h3><p>像打电话一样直接说，可以随时插话。谈完会听着你的录音讲评发音和说话方式。</p><div class="row"><button class="btn main" data-act="dial">开始通话</button><label class="mini">对方<select id="cV"><option value="harema" ${live.vo === 'shida' ? '' : html`selected`}>女声</option><option value="shida" ${live.vo === 'shida' ? html`selected` : ''}>男声</option></select></label><label class="ck"><input type="checkbox" id="cS" ${live.slow ? html`checked` : ''}>说慢一点</label></div></section><p class="note ai-only">或者打字谈：</p>` : ''}<form data-submit="send" class="composer ${canCall && !t.turns.length ? 'still' : ''}"><textarea id="cIn" lang="ja" rows="2" data-draft="chat" placeholder="日本語で返す" aria-label="你的回复">${live.drafts.chat || ''}</textarea><div class="row"><button class="btn main" id="cGo">说</button>${micBtn('cIn')}<button type="button" class="btn line" data-act="review" id="cEnd" ${t.turns.some(x => x.me) ? '' : html`disabled`}>结束并复盘</button></div><p id="cMsg" class="note" aria-live="polite"></p></form>`}</div>`;
+      : html`${canCall && !t.turns.length ? html`<section class="offer ear-only"><h3>开口谈</h3><p>像打电话一样直接说，可以随时插话。谈完会听着你的录音讲评发音和说话方式。</p><div class="row"><button class="btn main" data-act="dial">开始通话</button><label class="mini">对方<select id="cV"><option value="harema" ${live.vo === 'shida' ? '' : html`selected`}>女声</option><option value="shida" ${live.vo === 'shida' ? html`selected` : ''}>男声</option></select></label><label class="ck"><input type="checkbox" id="cS" ${live.slow ? html`checked` : ''}>说慢一点</label></div></section><p class="note ear-only">或者打字谈：</p>` : ''}<form data-submit="send" class="composer ${canCall && !t.turns.length ? 'still' : ''}"><textarea id="cIn" lang="ja" rows="2" data-draft="chat" placeholder="日本語で返す" aria-label="你的回复">${live.drafts.chat || ''}</textarea><div class="row"><button class="btn main" id="cGo">说</button>${micBtn('cIn')}<button type="button" class="btn line" data-act="review" id="cEnd" ${t.turns.some(x => x.me) ? '' : html`disabled`}>结束并复盘</button></div><p id="cMsg" class="note" aria-live="polite"></p></form>`}</div>`;
   },
   leave: () => { ctl?.abort(); mic.stop(); hush(); conv.el?.pause(); call?.end(); },
   acts: {
     dial() {
-      const t = T(), s = scene(); if (call || !aiReady()) return; hush(); mic.drop(); live.vo = $('#cV').value; live.slow = $('#cS').checked; t.voice = true; t.call = 'connecting'; t.turns = []; t.why = ''; freeTape();
+      const t = T(), s = scene(); if (call || !earReady()) return; hush(); mic.drop(); live.vo = $('#cV').value; live.slow = $('#cS').checked; t.voice = true; t.call = 'connecting'; t.turns = []; t.why = ''; freeTape();
       call = startCall(s, { voice: live.vo, slow: live.slow, on: r => heard(t, r) }); conv.draw(); scrollTo(0, 0);
     },
     hang(_, b) { b.disabled = true; b.textContent = '正在挂断……'; call?.end(); }, mute(_, b) { const m = call?.mute(); b.setAttribute('aria-pressed', String(!!m)); b.textContent = m ? '已静音，点一下恢复' : '静音'; },
